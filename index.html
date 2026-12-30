@@ -9,23 +9,23 @@
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
     body, html {
       width: 100%; height: 100%; overflow: hidden;
-      background: #14040b;
+      background: #120308;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #e0c8d0;
     }
     #bgGlow {
-      position: absolute; inset: -15%;
-      background: radial-gradient(circle at 50% 46%,
-        rgba(210, 40, 100, 0.42) 0%,
-        rgba(135, 18, 65, 0.26) 30%,
-        rgba(58, 8, 28, 0.12) 55%,
+      position: absolute; inset: -10%;
+      background: radial-gradient(circle at 50% 44%,
+        rgba(175, 25, 70, 0.45) 0%,
+        rgba(105, 12, 42, 0.28) 30%,
+        rgba(45, 5, 18, 0.14) 55%,
         transparent 80%);
       z-index: 1; pointer-events: none;
     }
     #header {
       position: absolute; top: 5%; width: 100%; text-align: center;
-      font-size: 20px; letter-spacing: 1.5px; color: #e8bfd0;
-      text-shadow: 0 0 14px rgba(255, 90, 150, 0.5);
+      font-size: 20px; letter-spacing: 1.5px; color: #d8b4be;
+      text-shadow: 0 0 14px rgba(255, 70, 110, 0.45);
       z-index: 20; pointer-events: none;
     }
     #header span { opacity: 0.6; animation: blink 1.2s infinite; }
@@ -40,8 +40,8 @@
       position: absolute;
       left: 4%; right: 4%; bottom: 2.5%;
       height: 22%; min-height: 120px; max-height: 210px;
-      background: rgba(18, 10, 18, 0.90);
-      border: 1px solid rgba(255, 140, 180, 0.20);
+      background: rgba(16, 10, 16, 0.90);
+      border: 1px solid rgba(255, 130, 160, 0.18);
       border-radius: 14px;
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.05);
       backdrop-filter: blur(6px);
@@ -115,7 +115,7 @@
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
 
-  let width, height;
+  let width = window.innerWidth, height = window.innerHeight;
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
@@ -139,15 +139,59 @@
     "Самая кьюти"
   ];
 
-  // ====== СПРАЙТЫ ======
-  const FONT_SIZE = 5;
+  // ====== УТИЛИТЫ ======
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function smoothstep(e0, e1, x) {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function norm3(x, y, z) {
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  }
 
-  function makePhraseSprite(text) {
+  const LIGHT = norm3(-0.45, 0.72, 0.52);
+
+  // ====== КВАНТОВАННАЯ ПАЛИТРА ТЮЛЬПАНА (ДЛЯ БЫСТРОГО КЭША СЛОВ) ======
+  // 16 цветов: тёмный бордовый контур -> фуксия/малина -> розовый -> кремово-белый
+  const PALETTE = [
+    [26, 2, 12],     // 0 контур / глубокая щель
+    [58, 4, 26],     // 1 тёмный бордо
+    [98, 8, 46],     // 2 бордово-малиновый
+    [142, 14, 74],   // 3 тёмная фуксия
+    [180, 22, 100],  // 4 фуксия
+    [206, 32, 122],  // 5 насыщенный малина
+    [226, 52, 145],  // 6 ярко-розовый
+    [240, 78, 165],  // 7 розовый
+    [248, 108, 185], // 8 нежно-розовый
+    [252, 138, 202], // 9 светло-розовый
+    [254, 168, 216], // 10 пастельно-розовый
+    [255, 194, 228], // 11 светло-кремово-розовый
+    [255, 218, 238], // 12 кремово-розовый
+    [255, 236, 245], // 13 почти белый с розовым
+    [255, 248, 252], // 14 белый гребень
+    [190, 15, 90]    // 15 тёмный малиновый край
+  ];
+
+  function quantizeColor(r, g, b) {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < PALETTE.length; i++) {
+      const p = PALETTE[i];
+      const dr = r - p[0], dg = g - p[1], db = b - p[2];
+      const d = dr * dr + dg * dg + db * db;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  // ====== СПРАЙТЫ СЛОВ ======
+  const FONT_SIZE = 5;
+  const phraseSprites = PHRASES.map(text => {
     const c = document.createElement('canvas');
     const tctx = c.getContext('2d');
     tctx.font = `700 ${FONT_SIZE}px sans-serif`;
-    const w = Math.ceil(tctx.measureText(text).width);
-    const h = FONT_SIZE;
+    const w = Math.ceil(tctx.measureText(text).width) + 1;
+    const h = FONT_SIZE + 1;
     c.width = Math.max(1, w);
     c.height = Math.max(1, h);
     tctx.font = `700 ${FONT_SIZE}px sans-serif`;
@@ -156,194 +200,379 @@
     tctx.fillStyle = '#ffffff';
     tctx.fillText(text, c.width / 2, c.height / 2);
     return c;
-  }
+  });
 
-  const phraseSprites = PHRASES.map(makePhraseSprite);
-
-  const LEVELS = 6;
-  const tintedCache = new Map();
-
-  // Палитра тюльпана (фото): фуксия/малина → розовый → кремовый
-  function tulipColor(b, cup) {
-    // cup: 1 внешний (более малиновый), 0 внутренний (светлее)
-    let r, g, bl;
-    if (b < 0.22) { const t = b / 0.22; r = 90 + 75 * t; g = 6 + 16 * t; bl = 40 + 40 * t; }
-    else if (b < 0.50) { const t = (b - 0.22) / 0.28; r = 165 + 60 * t; g = 22 + 44 * t; bl = 80 + 66 * t; }
-    else if (b < 0.78) { const t = (b - 0.50) / 0.28; r = 225 + 26 * t; g = 66 + 82 * t; bl = 146 + 62 * t; }
-    else { const t = (b - 0.78) / 0.22; r = 251 + 4 * t; g = 148 + 88 * t; bl = 208 + 42 * t; }
-
-    // Внутренние лепестки чуть светлее/кремовее
-    const innerLight = (1 - cup) * 28;
-    r = Math.min(255, r + innerLight * 0.4);
-    g = Math.min(255, g + innerLight * 0.75);
-    bl = Math.min(255, bl + innerLight * 0.6);
-    return [Math.round(r), Math.round(g), Math.round(bl)];
-  }
-
-  function getTintedSprite(prefix, sprites, phraseIdx, brightness, cup) {
-    const level = Math.round(brightness * LEVELS);
-    const key = prefix + phraseIdx + '_' + level;
-    if (tintedCache.has(key)) return tintedCache.get(key);
-
-    const src = sprites[phraseIdx];
-    const c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
-    const tctx = c.getContext('2d');
-
-    const b = level / LEVELS;
-    const [r, g, bl] = tulipColor(b, cup ?? 0.5);
-
-    tctx.drawImage(src, 0, 0);
-    tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = `rgb(${r},${g},${bl})`;
-    tctx.fillRect(0, 0, c.width, c.height);
-
-    tintedCache.set(key, c);
-    return c;
-  }
-
-  // ====== МАЛЕНЬКАЯ КРУГЛАЯ ТЫЧИНКА (КАК НА РЕФЕРЕНСЕ) ======
-  function makeStamenCircleSprite() {
-    const S = 96;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S;
-    const tctx = c.getContext('2d');
-
-    const cx = S / 2, cy = S / 2;
-
-    const grad = tctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, S * 0.48);
-    grad.addColorStop(0, 'rgba(255, 235, 110, 1)');
-    grad.addColorStop(0.55, 'rgba(250, 200, 45, 1)');
-    grad.addColorStop(0.88, 'rgba(215, 150, 15, 0.96)');
-    grad.addColorStop(1, 'rgba(160, 100, 5, 0)');
-    tctx.fillStyle = grad;
-    tctx.beginPath();
-    tctx.arc(cx, cy, S * 0.47, 0, Math.PI * 2);
-    tctx.fill();
-
-    tctx.save();
-    tctx.beginPath();
-    tctx.arc(cx, cy, S * 0.45, 0, Math.PI * 2);
-    tctx.clip();
-
-    tctx.font = `700 6px sans-serif`;
-    tctx.textAlign = 'center';
-    tctx.textBaseline = 'middle';
-
-    for (let i = 0; i < 140; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const rad = Math.sqrt(Math.random()) * S * 0.43;
-      const x = cx + Math.cos(a) * rad;
-      const y = cy + Math.sin(a) * rad;
-      const text = PHRASES[i % PHRASES.length];
-
-      tctx.save();
-      tctx.translate(x, y);
-      tctx.rotate(a * 0.8 + Math.PI * 0.5);
-      tctx.fillStyle = 'rgba(120, 70, 5, 0.55)';
-      tctx.fillText(text, 0, 0);
-      tctx.restore();
+  // Кэш тонированных спрайтов: [phraseIdx][paletteIdx]
+  const tintedSprites = [];
+  for (let i = 0; i < PHRASES.length; i++) {
+    const arr = [];
+    const src = phraseSprites[i];
+    for (let ci = 0; ci < PALETTE.length; ci++) {
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const tctx = c.getContext('2d');
+      tctx.drawImage(src, 0, 0);
+      tctx.globalCompositeOperation = 'source-in';
+      const col = PALETTE[ci];
+      tctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      tctx.fillRect(0, 0, c.width, c.height);
+      arr.push(c);
     }
-    tctx.restore();
-
-    tctx.beginPath();
-    tctx.arc(cx, cy, S * 0.455, 0, Math.PI * 2);
-    tctx.strokeStyle = 'rgba(110, 60, 5, 0.75)';
-    tctx.lineWidth = 3;
-    tctx.stroke();
-
-    return c;
+    tintedSprites.push(arr);
   }
 
-  const stamenCircleSprite = makeStamenCircleSprite();
+  // ====== 3D-МОДЕЛЬ МАХРОВОГО ТЮЛЬПАНА (ВИД СВЕРХУ) ======
+  const LAYERS = 8;
+  const PETALS_PER_LAYER = [5, 5, 6, 5, 5, 4, 4, 3];
 
-  // ====== 2D-ТЮЛЬПАН СВЕРХУ ======
-  // 6 ярусов, широкие округлые лепестки с выемкой на кончике.
-  const LAYERS = 6;
-  const layers = [];
-  let phraseCounter = 0;
+  // Оценка точки на лепестке: u вдоль (0..1), v поперёк (-1..1)
+  function evalPetal(layer, petal, u, v) {
+    const layerFrac = layer / (LAYERS - 1); // 0 внешний .. 1 внутренний
+    const count = PETALS_PER_LAYER[layer];
 
-  // Внешние -> внутренние
-  const layerConfigs = [
-    { petals: 4, radius: 1.18, width: 0.72, cup: 1.00, yOff: 0.00 },
-    { petals: 5, radius: 1.06, width: 0.68, cup: 0.85, yOff: 0.04 },
-    { petals: 5, radius: 0.92, width: 0.62, cup: 0.70, yOff: 0.08 },
-    { petals: 6, radius: 0.76, width: 0.55, cup: 0.55, yOff: 0.12 },
-    { petals: 6, radius: 0.58, width: 0.48, cup: 0.40, yOff: 0.16 },
-    { petals: 5, radius: 0.40, width: 0.40, cup: 0.25, yOff: 0.20 }
-  ];
+    // Радиус яруса (внешние шире, внутренние компактнее)
+    const R_out = 1.13 * (1 - 0.58 * Math.pow(layerFrac, 0.85));
+    const R_in = R_out * (0.08 + 0.16 * layerFrac);
 
-  for (let layer = 0; layer < LAYERS; layer++) {
-    const cfg = layerConfigs[layer];
-    const layerPts = [];
+    // Угол лепестка + спиральный сдвиг по ярусам
+    const phi0 = (petal / count) * Math.PI * 2 + layer * 0.47;
 
-    const ptsPerPetal = Math.round(28 + (1 - cfg.cup) * 10);
-    const vTracks = 4;
+    // Ширина лепестка: формула из референса (sin(pi*u)**k), широкая округлая вершина
+    const uShape = Math.pow(u, 0.78);
+    const widthProfile = Math.pow(Math.sin(Math.PI * uShape * 0.94 + 0.06), 0.62);
+    const tipNotch = 1 - 0.07 * Math.pow(u, 4) * (1 - Math.abs(v)); // лёгкая выемка на кончике
 
-    for (let p = 0; p < cfg.petals; p++) {
-      const baseAngle = (p / cfg.petals) * Math.PI * 2 + layer * 0.55;
+    const spread = (Math.PI / count) * (1.34 - 0.12 * layerFrac);
+    const swirl = (0.35 - 0.65 * layerFrac) * u * 0.55;
+    const angle = phi0 + v * spread * widthProfile * tipNotch + swirl;
 
-      for (let k = 0; k < ptsPerPetal; k++) {
-        const u = k / ptsPerPetal; // 0 основание, 1 кончик
+    const r = R_in + (R_out - R_in) * (0.06 + 0.94 * u);
 
-        for (let vt = 0; vt < vTracks; vt++) {
-          const v = (vt / (vTracks - 1)) * 2 - 1; // -1..1
+    // 3D-координаты: X,Z — плоскость лица, Y — высота (к камере)
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    const y = (0.16 * layerFrac)
+            + 0.20 * Math.sin(Math.PI * u) * (1 - 0.45 * layerFrac)
+            + 0.10 * Math.pow(1 - Math.abs(v), 2);
 
-          // Широкий округлый лепесток с лёгкой выемкой на кончике тюльпана
-          const baseProfile = Math.sin(Math.PI * Math.pow(u, 0.78) * 0.94 + 0.06);
-          const tipNotch = 1 - 0.18 * Math.pow(u, 3); // выемка на кончике
-          const petalHalfWidth = cfg.width * baseProfile * tipNotch * 0.5;
+    return [x, y, z];
+  }
 
-          const angle = baseAngle + v * petalHalfWidth;
+  // Нормаль через конечные разности
+  function evalNormal(layer, petal, u, v) {
+    const du = 0.02, dv = 0.04;
+    const u1 = Math.min(0.999, u + du), u0 = Math.max(0.001, u - du);
+    const v1 = Math.min(0.999, v + dv), v0 = Math.max(-0.999, v - dv);
 
-          // Радиус от центра
-          const r = cfg.radius * (0.32 + 0.68 * u);
+    const pU1 = evalPetal(layer, petal, u1, v);
+    const pU0 = evalPetal(layer, petal, u0, v);
+    const pV1 = evalPetal(layer, petal, u, v1);
+    const pV0 = evalPetal(layer, petal, u, v0);
 
-          // Строго вид сверху: X = r*cos, Y = r*sin (без псевдо-чаши)
-          const x2d = Math.cos(angle) * r;
-          const y2d = Math.sin(angle) * r;
+    const ax = pU1[0] - pU0[0], ay = pU1[1] - pU0[1], az = pU1[2] - pU0[2];
+    const bx = pV1[0] - pV0[0], by = pV1[1] - pV0[1], bz = pV1[2] - pV0[2];
 
-          const ridge = 1 - Math.abs(v);
-          const edgeLift = Math.pow(ridge, 1.2);
+    let nx = ay * bz - az * by;
+    let ny = az * bx - ax * bz;
+    let nz = ax * by - ay * bx;
 
-          // Свет спереди-сверху-слева
-          const lightDot = 0.30 + 0.55 * Math.cos(angle - 2.2) * (0.4 + 0.6 * u) + edgeLift * 0.35;
-          const clampedLight = Math.max(0.12, Math.min(0.92, lightDot));
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
 
-          // Контур: края лепестка и кончик
-          const isBorder = Math.abs(v) > 0.80 || u > 0.93;
+    // Нормаль должна смотреть вверх (к камере)
+    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    return [nx, ny, nz];
+  }
 
-          layerPts.push({
-            x: x2d, y: y2d,
-            lightDot: clampedLight,
-            ridge,
-            cup: cfg.cup,
-            yOff: cfg.yOff,
-            u,
-            v,
-            delay: (1 - cfg.cup) * 1.3 + u * 0.30, // внутренние раньше
-            isBorder,
-            phrase: phraseCounter++ % PHRASES.length
-          });
+  // ====== РАСТЕРИЗАЦИЯ СЛОЯ + ЗАПЕКАНИЕ В СЛОВА ======
+  const S = 440;         // внутреннее разрешение слоя
+  const SCALE_PX = 175;  // 1.13 * 175 ≈ 198px радиус (почти вписан в 440)
+  const CX = S / 2, CY = S / 2;
+
+  // Буфер пикселей слоя: Z, R, G, B, A
+  const zbuf = new Float32Array(S * S);
+  const rbuf = new Uint8ClampedArray(S * S);
+  const gbuf = new Uint8ClampedArray(S * S);
+  const bbuf = new Uint8ClampedArray(S * S);
+  const abuf = new Uint8ClampedArray(S * S);
+
+  // Цвета лепестков (по фото махрового тюльпана)
+  function computeTulipColor(layerFrac, u, v, nx, ny, nz, isContour) {
+    if (isContour) return [26, 2, 12];
+
+    const diff = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+    const rim = Math.pow(1 - Math.abs(ny), 2) * 0.35;
+
+    const ridge = 1 - Math.abs(v);
+    const edgeFactor = smoothstep(0.68, 0.98, Math.abs(v));
+    const baseFactor = smoothstep(0.22, 0.0, u);
+
+    // Базовый цвет: внешние — яркая фуксия/малина, внутренние — светлее и кремовее
+    let r, g, b;
+    if (layerFrac < 0.45) {
+      // внешние лепестки (малина/фуксия)
+      const t = layerFrac / 0.45;
+      r = 198 + 38 * t;
+      g = 24 + 38 * t;
+      b = 112 + 38 * t;
+    } else {
+      // внутренние лепестки (нежно-розовые/кремовые)
+      const t = (layerFrac - 0.45) / 0.55;
+      r = 236 + 18 * t;
+      g = 62 + 125 * t;
+      b = 150 + 78 * t;
+    }
+
+    // Светлая кремово-розовая продольная полоса по центру лепестка (как на фото)
+    const streakStrength = Math.pow(ridge, 1.45) * (0.62 + 0.38 * (1 - u * 0.45));
+    r = r + (255 - r) * streakStrength * 0.78;
+    g = g + (238 - g) * streakStrength * 0.78;
+    b = b + (246 - b) * streakStrength * 0.78;
+
+    // Светлая основа у внутренних лепестков
+    r = r + (255 - r) * baseFactor * (0.25 + 0.45 * layerFrac);
+    g = g + (225 - g) * baseFactor * (0.25 + 0.45 * layerFrac);
+    b = b + (235 - b) * baseFactor * (0.25 + 0.45 * layerFrac);
+
+    // Насыщенный малиновый край лепестка
+    r = r * (1 - edgeFactor * 0.18);
+    g = g * (1 - edgeFactor * 0.55);
+    b = b * (1 - edgeFactor * 0.22);
+
+    // Освещение + rim + лёгкое затемнение к основанию/щели
+    const shade = 0.28 + 0.82 * diff + rim - 0.22 * baseFactor;
+    r *= shade;
+    g *= shade;
+    b *= shade;
+
+    // Добавляем яркость на гребне
+    const highlight = streakStrength * (0.25 + 0.45 * diff) * 32;
+    r += highlight;
+    g += highlight * 0.88;
+    b += highlight * 0.94;
+
+    return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
+  }
+
+  // Строим канвасы всех слоёв
+  const layerCanvases = [];
+
+  function buildLayers() {
+    for (let layer = 0; layer < LAYERS; layer++) {
+      zbuf.fill(-1e9);
+      abuf.fill(0);
+      rbuf.fill(0); gbuf.fill(0); bbuf.fill(0);
+
+      const layerFrac = layer / (LAYERS - 1);
+      const count = PETALS_PER_LAYER[layer];
+
+      // Сэмплируем поверхность каждого лепестка
+      const NU = 46;
+      const NV = 26;
+
+      for (let p = 0; p < count; p++) {
+        for (let iu = 0; iu <= NU; iu++) {
+          const u = iu / NU;
+          for (let iv = -NV; iv <= NV; iv++) {
+            const v = iv / NV;
+            const [x, y, z] = evalPetal(layer, p, u, v);
+            const [nx, ny, nz] = evalNormal(layer, p, u, v);
+
+            const px = Math.round(CX + x * SCALE_PX);
+            const py = Math.round(CY + z * SCALE_PX);
+            if (px < 0 || px >= S || py < 0 || py >= S) continue;
+
+            // Контур лепестка (края и кончик/основание)
+            const isContour = (Math.abs(v) > 0.89) || (u > 0.955) || (u < 0.045);
+            // Слегка приподнимаем контур в Z, чтобы линия всегда читалась
+            const zOrder = y + (isContour ? 0.004 : 0);
+
+            const col = computeTulipColor(layerFrac, u, v, nx, ny, nz, isContour);
+
+            // Закрашиваем пятно 2x2 для плотности
+            for (let oy = 0; oy <= 1; oy++) {
+              const qy = py + oy;
+              if (qy < 0 || qy >= S) continue;
+              for (let ox = 0; ox <= 1; ox++) {
+                const qx = px + ox;
+                if (qx < 0 || qx >= S) continue;
+                const idx = qy * S + qx;
+                if (zOrder > zbuf[idx]) {
+                  zbuf[idx] = zOrder;
+                  rbuf[idx] = col[0];
+                  gbuf[idx] = col[1];
+                  bbuf[idx] = col[2];
+                  abuf[idx] = 255;
+                }
+              }
+            }
+          }
         }
       }
+
+      // Теперь превращаем пиксельный буфер слоя в плотную ткань из слов
+      const out = document.createElement('canvas');
+      out.width = S;
+      out.height = S;
+      const octx = out.getContext('2d');
+
+      // Маска (силуэт) для точной обрезки слов по контуру лепестков
+      const mask = document.createElement('canvas');
+      mask.width = S;
+      mask.height = S;
+      const mctx = mask.getContext('2d');
+      const mImg = mctx.createImageData(S, S);
+      for (let i = 0; i < S * S; i++) {
+        if (abuf[i] > 0) {
+          // Для маски: непрозрачный там, где лепесток
+          mImg.data[i * 4] = 255;
+          mImg.data[i * 4 + 1] = 255;
+          mImg.data[i * 4 + 2] = 255;
+          mImg.data[i * 4 + 3] = 255;
+        }
+      }
+      mctx.putImageData(mImg, 0, 0);
+
+      // Заполняем строки словами, окрашивая по среднему цвету сегмента
+      const ROW_STEP = 4.5;
+      let phraseIdx = layer * 7;
+
+      for (let y = 0; y < S; y += ROW_STEP) {
+        const ry = Math.floor(y);
+        let x = 0;
+        while (x < S) {
+          const sp = tintedSprites[phraseIdx % PHRASES.length][0]; // ширина
+          const w = sp.width;
+          const h = sp.height;
+
+          // Проверяем центр слова в буфере слоя
+          const midX = Math.min(S - 1, Math.max(0, Math.round(x + w / 2)));
+          const midY = Math.min(S - 1, Math.max(0, Math.round(ry + h / 2)));
+          const idx = midY * S + midX;
+
+          if (abuf[idx] > 0) {
+            // Усредняем цвет по нескольким точкам слова
+            let sr = 0, sg = 0, sb = 0, cnt = 0;
+            const steps = 3;
+            for (let s = 0; s < steps; s++) {
+              const sx = Math.min(S - 1, Math.max(0, Math.round(x + (w * (s + 0.5)) / steps)));
+              const si = midY * S + sx;
+              if (abuf[si] > 0) {
+                sr += rbuf[si]; sg += gbuf[si]; sb += bbuf[si]; cnt++;
+              }
+            }
+            if (cnt > 0) {
+              sr /= cnt; sg /= cnt; sb /= cnt;
+              const ci = quantizeColor(sr, sg, sb);
+              const sprite = tintedSprites[phraseIdx % PHRASES.length][ci];
+              octx.drawImage(sprite, Math.round(x), Math.round(y), sprite.width, sprite.height);
+            }
+          }
+
+          x += w + 0.5;
+          phraseIdx++;
+        }
+      }
+
+      // Обрезаем слова строго по силуэту лепестков слоя
+      octx.globalCompositeOperation = 'destination-in';
+      octx.drawImage(mask, 0, 0);
+      octx.globalCompositeOperation = 'source-over';
+
+      // Прорисовываем тонкие тёмные контуры по краям лепестков поверх
+      const cImg = octx.getImageData(0, 0, S, S);
+      const cData = cImg.data;
+      const contourCanvas = document.createElement('canvas');
+      contourCanvas.width = S;
+      contourCanvas.height = S;
+      const cctx = contourCanvas.getContext('2d');
+      const conImg = cctx.createImageData(S, S);
+
+      for (let y = 1; y < S - 1; y++) {
+        for (let x = 1; x < S - 1; x++) {
+          const idx = y * S + x;
+          if (abuf[idx] === 0) continue;
+          // Тёмный контур: край лепестка/щель (очень тёмный цвет в буфере)
+          const isDark = (rbuf[idx] < 45 && gbuf[idx] < 12 && bbuf[idx] < 25);
+          if (isDark) {
+            conImg.data[idx * 4] = 18;
+            conImg.data[idx * 4 + 1] = 1;
+            conImg.data[idx * 4 + 2] = 9;
+            conImg.data[idx * 4 + 3] = 210;
+          }
+        }
+      }
+      cctx.putImageData(conImg, 0, 0);
+      octx.drawImage(contourCanvas, 0, 0);
+
+      layerCanvases.push(out);
     }
-    layers.push(layerPts);
   }
+
+  // ====== ТЫЧИНКА (МАЛЕНЬКАЯ, КАК НА РЕФЕРЕНСЕ) ======
+  function makeStamenSprite() {
+    const c = document.createElement('canvas');
+    const S2 = 64;
+    c.width = S2; c.height = S2;
+    const tctx = c.getContext('2d');
+    const cx = S2 / 2, cy = S2 / 2;
+
+    // Небольшое золотистое скопление в центре
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + 0.4;
+      const r = i === 0 ? 0 : 9;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+
+      const grad = tctx.createRadialGradient(x, y, 0, x, y, 7);
+      grad.addColorStop(0, 'rgba(255, 245, 160, 1)');
+      grad.addColorStop(0.5, 'rgba(250, 200, 50, 0.95)');
+      grad.addColorStop(1, 'rgba(180, 110, 10, 0)');
+      tctx.fillStyle = grad;
+      tctx.beginPath();
+      tctx.arc(x, y, 7, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    // Мелкие слова на тычинке
+    tctx.font = '700 5px sans-serif';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * 10;
+      tctx.fillStyle = 'rgba(100, 55, 5, 0.65)';
+      tctx.fillText('Для тебя', cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    return c;
+  }
+  const stamenSprite = makeStamenSprite();
+
+  // Запускаем сборку слоёв (один раз)
+  buildLayers();
+
+  // Пре-рендер мягкого свечения от цветка (маленький буфер растягивается = быстрый блюр)
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 96; glowCanvas.height = 96;
+  (function buildGlow() {
+    const gctx = glowCanvas.getContext('2d');
+    gctx.drawImage(layerCanvases[0], 0, 0, 96, 96);
+    gctx.globalAlpha = 0.5;
+    gctx.drawImage(layerCanvases[2], 0, 0, 96, 96);
+  })();
 
   // ====== ЛЕТЯЩИЕ ЛЕПЕСТКИ ======
   const FLYING_PETALS = 5;
   const flyingPetals = Array.from({ length: FLYING_PETALS }, () => ({
     x: Math.random() * width,
-    y: height * 0.35 + Math.random() * height * 0.65,
-    size: 4 + Math.random() * 6,
+    y: height * 0.3 + Math.random() * height * 0.7,
+    size: 5 + Math.random() * 7,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.016,
-    vx: (Math.random() - 0.5) * 0.22,
-    vy: -0.08 - Math.random() * 0.20,
-    alpha: 0.10 + Math.random() * 0.18,
+    vrot: (Math.random() - 0.5) * 0.015,
+    vx: (Math.random() - 0.5) * 0.20,
+    vy: -0.07 - Math.random() * 0.18,
+    alpha: 0.12 + Math.random() * 0.20,
     hue: 325 + Math.random() * 25
   }));
 
@@ -354,11 +583,11 @@
     const s = p.size;
     ctx.beginPath();
     ctx.moveTo(0, -s);
-    ctx.bezierCurveTo(s * 0.8, -s * 0.5, s * 0.8, s * 0.5, 0, s);
-    ctx.bezierCurveTo(-s * 0.8, s * 0.5, -s * 0.8, -s * 0.5, 0, -s);
+    ctx.bezierCurveTo(s * 0.85, -s * 0.5, s * 0.85, s * 0.5, 0, s);
+    ctx.bezierCurveTo(-s * 0.85, s * 0.5, -s * 0.85, -s * 0.5, 0, -s);
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, -s, 0, s);
-    grad.addColorStop(0, `hsla(${p.hue}, 80%, 84%, ${p.alpha})`);
+    grad.addColorStop(0, `hsla(${p.hue}, 80%, 85%, ${p.alpha})`);
     grad.addColorStop(0.5, `hsla(${p.hue}, 85%, 62%, ${p.alpha * 0.85})`);
     grad.addColorStop(1, `hsla(${p.hue - 10}, 70%, 38%, ${p.alpha * 0.5})`);
     ctx.fillStyle = grad;
@@ -367,10 +596,8 @@
   }
 
   // ====== УПРАВЛЕНИЕ ======
-  let rot = 0;
-  let targetRot = 0;
-  let isDragging = false;
-  let lastX = 0;
+  let rot = 0, targetRot = 0;
+  let isDragging = false, lastX = 0;
   const startTime = performance.now();
 
   canvas.addEventListener('pointerdown', e => {
@@ -391,110 +618,82 @@
   function render(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-
     const elapsed = (now - startTime) / 1000;
 
-    if (!isDragging) targetRot += dt * 1.1;
+    // Плавное вращение
+    if (!isDragging) targetRot += dt * 1.15;
     rot += (targetRot - rot) * Math.min(1, dt * 10);
 
-    const bloomProgress = Math.min(1, elapsed / 4.8);
+    // Раскрытие бутона (0..1 за 4.6 сек)
+    const bloom = Math.min(1, elapsed / 4.6);
 
     ctx.clearRect(0, 0, width, height);
 
     const cx = width / 2;
     const cy = height * 0.44;
-    const scale = Math.min(width, height) * 0.24;
+    const flowerSize = Math.min(width, height) * 0.72; // диаметр цветка как на референсе (~65-70%)
 
+    // Пульсация фонового свечения
     const pulse = 0.85 + 0.15 * Math.sin(elapsed * 1.4);
-    const glowIntensity = (0.55 + 0.45 * bloomProgress) * pulse;
+    const glowIntensity = (0.55 + 0.45 * bloom) * pulse;
     document.getElementById('bgGlow').style.opacity = glowIntensity.toFixed(3);
 
+    // Летящие лепестки
     for (const p of flyingPetals) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.rot += p.vrot;
+      p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
       if (p.y < -30) { p.y = height + 30; p.x = Math.random() * width; }
       if (p.x < -30) p.x = width + 30;
       if (p.x > width + 30) p.x = -30;
       drawPetal(p);
     }
 
-    const cosR = Math.cos(rot), sinR = Math.sin(rot);
-    ctx.globalCompositeOperation = 'source-over';
+    // Мягкое свечение от цветка на фоне
+    const glowSize = flowerSize * 1.45;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.32 * bloom;
+    ctx.drawImage(glowCanvas, cx - glowSize / 2, cy - glowSize / 2, glowSize, glowSize);
+    ctx.restore();
 
-    const baseSpriteScale = Math.max(0.55, Math.min(0.90, width / 490));
+    // Рисуем ярусы тюльпана от внешних к внутренним с анимацией раскрытия
+    ctx.save();
+    ctx.translate(cx, cy);
 
-    // Анимация бутона: сжатый бутон -> раскрытая чаша (вид сверху)
-    const openR = 0.42 + 0.58 * bloomProgress;
-    const openCurl = 0.35 + 0.65 * bloomProgress;
+    for (let l = 0; l < LAYERS; l++) {
+      const layerFrac = l / (LAYERS - 1);
+      // Внутренние раскрываются чуть раньше, внешние — эффектно расходятся
+      const delay = (1 - layerFrac) * 0.18;
+      const lb = clamp((bloom - delay) / 0.72, 0, 1);
+      if (lb <= 0.005) continue;
+      const ease = 1 - Math.pow(1 - lb, 3);
 
-    for (let layer = 0; layer < LAYERS; layer++) {
-      const layerPts = layers[layer];
+      // Бутон: сжат и чуть закручен; раскрытый: полный масштаб
+      const layerScale = 0.28 + 0.72 * ease;
+      const swirlAngle = (1 - ease) * (l % 2 === 0 ? 0.35 : -0.35) * (0.5 + 0.5 * layerFrac);
+      const layerRot = rot * (0.92 + 0.08 * (1 - layerFrac)) + swirlAngle;
 
-      // Контурный проход
-      for (let i = 0; i < layerPts.length; i++) {
-        const p = layerPts[i];
-        if (!p.isBorder) continue;
-        const lb = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.16) / 0.55));
-        if (lb <= 0.01) continue;
+      ctx.save();
+      ctx.rotate(layerRot);
+      ctx.scale(layerScale, layerScale);
+      ctx.globalAlpha = Math.min(1, 0.35 + ease * 0.80); // лёгкая фантомность как на референсе
 
-        const px = p.x * openR * scale;
-        const py = p.y * openR * scale;
-        const rx = px * cosR - py * sinR + cx;
-        const ry = px * sinR + py * cosR + cy;
-
-        const sprite = getTintedSprite('B', phraseSprites, p.phrase, 0.02, p.cup);
-        const w = sprite.width * baseSpriteScale;
-        const h = sprite.height * baseSpriteScale;
-
-        ctx.globalAlpha = lb * 0.60;
-        ctx.drawImage(sprite, rx - w / 2, ry - h / 2, w, h);
-      }
-
-      // Основные слова
-      for (let i = 0; i < layerPts.length; i++) {
-        const p = layerPts[i];
-        if (p.isBorder) continue;
-        const lb = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.16) / 0.55));
-        if (lb <= 0.01) continue;
-
-        // При раскрытии внешние лепестки чуть отгибаются (радиус растёт)
-        const petalOpen = openR * (p.cup < 0.6 ? 1.0 : openCurl);
-        const px = p.x * petalOpen * scale;
-        const py = p.y * petalOpen * scale;
-        const rx = px * cosR - py * sinR + cx;
-        const ry = px * sinR + py * cosR + cy;
-
-        let diffuse = (0.18 + p.lightDot * 0.78);
-        diffuse *= 0.78 + 0.22 * p.ridge;
-        diffuse += (1 - lb) * 0.10;
-        diffuse = Math.min(1, diffuse);
-
-        const sprite = getTintedSprite('P', phraseSprites, p.phrase, diffuse, p.cup);
-        const w = sprite.width * baseSpriteScale;
-        const h = sprite.height * baseSpriteScale;
-
-        ctx.globalAlpha = lb * (0.30 + diffuse * 0.38);
-        ctx.drawImage(sprite, rx - w / 2, ry - h / 2, w, h);
-      }
+      const drawSize = flowerSize;
+      ctx.drawImage(layerCanvases[l], -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
     }
 
-    // ====== ТЫЧИНКА (МАЛЕНЬКАЯ КРУГЛАЯ, ПО ЦЕНТРУ) ======
-    const stamenSize = Math.max(10, scale * 0.15);
-    const stamenScaleIn = 0.45 + 0.55 * bloomProgress;
-    const stamenAlpha = Math.min(1, bloomProgress * 1.15);
-    const drawSize = stamenSize * stamenScaleIn;
+    // Тычинка в глубокой сердцевине (появляется вместе с раскрытием)
+    if (bloom > 0.35) {
+      const stBloom = clamp((bloom - 0.35) / 0.65, 0, 1);
+      const stScale = (0.3 + 0.7 * stBloom) * (flowerSize * 0.065);
+      ctx.save();
+      ctx.rotate(rot * 0.6);
+      ctx.globalAlpha = stBloom * 0.92;
+      ctx.drawImage(stamenSprite, -stScale / 2, -stScale / 2, stScale, stScale);
+      ctx.restore();
+    }
 
-    ctx.globalAlpha = stamenAlpha;
-    ctx.drawImage(
-      stamenCircleSprite,
-      cx - drawSize / 2,
-      cy - drawSize / 2,
-      drawSize,
-      drawSize
-    );
-
-    ctx.globalAlpha = 1;
+    ctx.restore();
 
     requestAnimationFrame(render);
   }
