@@ -141,8 +141,8 @@
     "Самая кьюти"
   ];
 
-  // ====== МЕЛКИЕ СПРАЙТЫ (как пиксельная ткань) ======
-  const FONT_SIZE = 4;
+  // ====== СПРАЙТЫ ======
+  const FONT_SIZE = 5;
   const SPRITE_PAD = 0;
 
   function makePhraseSprite(text, fontSize = FONT_SIZE) {
@@ -223,8 +223,8 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ РОЗЫ ======
-  const POINTS_COUNT = 2600;
+  // ====== ГЕНЕРАЦИЯ РОЗЫ С КОНТУРАМИ МЕЖДУ ЛЕПЕСТКАМИ ======
+  const POINTS_COUNT = 2800;
   const points = [];
   const LAYERS = 9;
 
@@ -238,13 +238,14 @@
 
     const angle = i * 0.29 + layer * 2.15;
 
-    // Крупные лепестки (5 на оборот)
+    // 5 крупных лепестков на оборот
     const petalPhase = angle * 5.0 + layer * 0.8;
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
     const edgeLift = Math.pow(petalCurl, 1.4);
 
-    // Граница между лепестками — где petalCurl близко к 0
+    // Граница между лепестками: там, где |sin| близок к 0
     const boundary = Math.abs(Math.sin(petalPhase));
+    const isBorder = boundary < 0.16;
 
     const baseR = 0.09 + Math.pow(cup, 0.82) * 1.16;
     const r = baseR * (0.76 + 0.36 * edgeLift) * (0.94 + 0.06 * inLayer);
@@ -262,16 +263,14 @@
     const ny0 = 0.50 + edgeLift * 0.85;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Небольшой разброс по вертикали и масштабу — ломает горизонтальные ряды
-    const j = 0.009;
+    // Минимальный шум, чтобы не рвать ткань
+    const j = 0.003;
     const px = x + (Math.random() - 0.5) * j;
-    const py = y + (Math.random() - 0.5) * j * 2.2;
+    const py = y + (Math.random() - 0.5) * j;
     const pz = z + (Math.random() - 0.5) * j;
 
     const delay = cup * 1.9 + Math.random() * 0.18;
-    const coreDark = 0.22 + 0.78 * Math.pow(cup, 0.65);
-
-    const isContour = boundary < 0.22 && cup > 0.12;
+    const coreDark = 0.28 + 0.72 * Math.pow(cup, 0.65);
 
     points.push({
       x: px, y: py, z: pz,
@@ -283,8 +282,7 @@
       cup,
       edgeLift,
       boundary,
-      isContour,
-      scaleJitter: 0.85 + Math.random() * 0.30
+      isBorder
     });
   }
 
@@ -293,15 +291,14 @@
   const stamens = [];
   for (let i = 0; i < STAMEN_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * 0.07;
-    const h = 0.92 + (1 - rad / 0.07) * 0.20 + Math.random() * 0.02;
+    const rad = Math.sqrt(Math.random()) * 0.065;
+    const h = 0.92 + (1 - rad / 0.065) * 0.20 + Math.random() * 0.02;
     stamens.push({
       x: Math.cos(a) * rad,
       y: h,
       z: Math.sin(a) * rad,
       delay: 0.30 + Math.random() * 0.25,
-      phrase: i % PHRASES.length,
-      scaleJitter: 0.9 + Math.random() * 0.2
+      phrase: i % PHRASES.length
     });
   }
 
@@ -436,8 +433,12 @@
       const dot = Math.max(0, nx1 * light[0] + p.ny * light[1] + nz1 * light[2]);
       let diffuse = (0.10 + dot * 1.10) * p.coreDark;
 
-      // Тёмные спиральные границы лепестков (а не горизонтальные полосы)
-      diffuse *= 0.35 + 0.65 * (0.4 + 0.6 * p.edgeLift);
+      // Внутри лепестка — без затемнения; на границе — почти чёрный контур
+      if (p.isBorder) {
+        diffuse *= 0.10;
+      } else {
+        diffuse *= 0.75 + 0.25 * p.edgeLift;
+      }
 
       diffuse += (1 - localBloom) * 0.12;
       diffuse = Math.min(1, diffuse);
@@ -448,8 +449,7 @@
         phrase: p.phrase,
         layerShift: p.cup,
         isStamen: false,
-        isContour: p.isContour,
-        sj: p.scaleJitter
+        isBorder: p.isBorder
       });
     }
 
@@ -481,8 +481,7 @@
         phrase: s.phrase,
         layerShift: 0.5,
         isStamen: true,
-        isContour: false,
-        sj: s.scaleJitter
+        isBorder: false
       });
     }
 
@@ -498,17 +497,18 @@
       if (item.isStamen) continue;
 
       const sprite = getTintedSprite('P', phraseSprites, item.phrase, item.diffuse, item.layerShift);
-      const k = baseSpriteScale * item.sj;
-      const w = sprite.width * k;
-      const h = sprite.height * k;
+      const w = sprite.width * baseSpriteScale;
+      const h = sprite.height * baseSpriteScale;
 
-      ctx.globalAlpha = item.alpha * (0.40 + item.diffuse * 0.52);
-
-      if (item.isContour) {
-        ctx.globalAlpha = Math.min(1, ctx.globalAlpha * 1.30);
-        ctx.drawImage(sprite, item.sx - w / 2 - 0.5, item.sy - h / 2, w, h);
-        ctx.drawImage(sprite, item.sx - w / 2 + 0.5, item.sy - h / 2, w, h);
+      if (item.isBorder) {
+        // Чёрная линия-контур между лепестками
+        ctx.globalAlpha = item.alpha * 0.95;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(item.sx - w / 2, item.sy - h / 2, w, h);
+        continue;
       }
+
+      ctx.globalAlpha = item.alpha * (0.42 + item.diffuse * 0.52);
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
 
@@ -518,9 +518,8 @@
       if (!item.isStamen) continue;
 
       const sprite = getTintedSprite('S', stamenPhraseSprites, item.phrase, item.diffuse, 0.5);
-      const k = baseSpriteScale * item.sj;
-      const w = sprite.width * k;
-      const h = sprite.height * k;
+      const w = sprite.width * baseSpriteScale;
+      const h = sprite.height * baseSpriteScale;
       ctx.globalAlpha = item.alpha * 0.95;
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
