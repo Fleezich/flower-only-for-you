@@ -223,8 +223,7 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ ЦВЕТКА (ВИД СВЕРХУ) ======
-  // Количество то же — уплотняем взаимное расположение
+  // ====== ГЕНЕРАЦИЯ ЦВЕТКА ======
   const POINTS_COUNT = 3800;
   const points = [];
   const LAYERS = 11;
@@ -244,14 +243,12 @@
     const edgeLift = Math.pow(petalCurl, 1.2);
 
     const baseR = 0.09 + Math.pow(cup, 0.80) * 1.16;
-    // Уплотнение по радиусу
-    const r = baseR * (0.76 + 0.36 * edgeLift) * (0.94 + 0.06 * inLayer);
+    const r = baseR * (0.78 + 0.34 * edgeLift) * (0.95 + 0.05 * inLayer);
 
     const cupDepth = Math.pow(cup, 1.3);
     let y = 0.58 - cupDepth * 1.05;
     y += edgeLift * 0.24 * (0.25 + cup);
-    // Меньше разброс по высоте
-    y -= inLayer * 0.04;
+    y -= inLayer * 0.03;
 
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
@@ -261,14 +258,14 @@
     const ny0 = 0.50 + edgeLift * 0.80;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Меньше шума — слова ложатся плотнее
-    const j = 0.006;
+    // Почти без шума — плотная укладка без рядов
+    const j = 0.003;
     const px = x + (Math.random() - 0.5) * j;
     const py = y + (Math.random() - 0.5) * j;
     const pz = z + (Math.random() - 0.5) * j;
 
     const delay = cup * 1.9 + Math.random() * 0.18;
-    const coreDark = 0.34 + 0.66 * Math.pow(cup, 0.7);
+    const coreDark = 0.36 + 0.64 * Math.pow(cup, 0.7);
 
     points.push({
       x: px, y: py, z: pz,
@@ -286,7 +283,7 @@
   for (let i = 0; i < STAMEN_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
     const rad = Math.sqrt(Math.random()) * 0.18;
-    const h = 0.50 + (1 - rad / 0.18) * 0.22 + Math.random() * 0.04;
+    const h = 0.50 + (1 - rad / 0.18) * 0.22 + Math.random() * 0.02;
     stamens.push({
       x: Math.cos(a) * rad,
       y: h,
@@ -331,7 +328,7 @@
     vy: -0.00007 - Math.random() * 0.00010
   }));
 
-  // ====== РЕНДЕР (СТРОГО СВЕРХУ) ======
+  // ====== РЕНДЕР ======
   const FOV = 620;
   const CAMERA_HEIGHT = 4.0;
 
@@ -345,6 +342,7 @@
 
     ctx.clearRect(0, 0, width, height);
 
+    // Пылинки оставляем с лёгким свечением
     ctx.globalCompositeOperation = 'lighter';
     for (const d of dust) {
       d.x += d.vx; d.y += d.vy;
@@ -359,12 +357,9 @@
 
     const cx = width / 2;
     const cy = height * 0.40;
-
-    // Размер под референс
     const scale = Math.min(width, height) * 0.19;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-
     const projected = [];
 
     // --- Лепестки ---
@@ -442,19 +437,19 @@
 
     projected.sort((a, b) => a.depth - b.depth);
 
-    ctx.globalCompositeOperation = 'lighter';
+    // Меняем на source-over: без пересветов и полос
+    ctx.globalCompositeOperation = 'source-over';
 
-    // Уплотнение спрайтов: чуть крупнее, чтобы перекрывались
-    const baseSpriteScale = Math.max(0.48, Math.min(0.90, width / 500));
+    const baseSpriteScale = Math.max(0.52, Math.min(0.95, width / 480));
 
     for (let i = 0; i < projected.length; i++) {
       const item = projected[i];
 
       if (item.isStamen) {
         const sprite = getTintedSprite('S', stamenPhraseSprites, item.phrase, item.diffuse);
-        const w = sprite.width * baseSpriteScale * 1.0;
-        const h = sprite.height * baseSpriteScale * 1.0;
-        ctx.globalAlpha = item.alpha * 0.95;
+        const w = sprite.width * baseSpriteScale * 1.05;
+        const h = sprite.height * baseSpriteScale * 1.05;
+        ctx.globalAlpha = item.alpha * 0.98;
         ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
         continue;
       }
@@ -462,7 +457,7 @@
       const sprite = getTintedSprite('P', phraseSprites, item.phrase, item.diffuse);
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
-      ctx.globalAlpha = item.alpha * (0.34 + item.diffuse * 0.66);
+      ctx.globalAlpha = item.alpha * (0.55 + item.diffuse * 0.45);
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
 
