@@ -71,18 +71,18 @@
   ];
 
   // ====== СПРАЙТЫ ======
-  const FONT_SIZE = 6;
-  const SPRITE_PAD = 2;
+  const FONT_SIZE = 5;
+  const SPRITE_PAD = 1;
 
-  function makePhraseSprite(text) {
+  function makePhraseSprite(text, fontSize = FONT_SIZE) {
     const c = document.createElement('canvas');
     const tctx = c.getContext('2d');
-    tctx.font = `600 ${FONT_SIZE}px sans-serif`;
+    tctx.font = `700 ${fontSize}px sans-serif`;
     const w = Math.ceil(tctx.measureText(text).width) + SPRITE_PAD * 2;
-    const h = FONT_SIZE + SPRITE_PAD * 2;
+    const h = fontSize + SPRITE_PAD * 2;
     c.width = w;
     c.height = h;
-    tctx.font = `600 ${FONT_SIZE}px sans-serif`;
+    tctx.font = `700 ${fontSize}px sans-serif`;
     tctx.textAlign = 'center';
     tctx.textBaseline = 'middle';
     tctx.fillStyle = '#ffffff';
@@ -90,16 +90,18 @@
     return c;
   }
 
-  const phraseSprites = PHRASES.map(makePhraseSprite);
+  const phraseSprites = PHRASES.map(t => makePhraseSprite(t, FONT_SIZE));
+  // Тычинка — чуть крупнее, чтобы плотно сформировать жёлтый центр
+  const stamenPhraseSprites = PHRASES.map(t => makePhraseSprite(t, FONT_SIZE + 1));
+
   const tintedCache = new Map();
 
-  // Палитра под референс: бордо → красный → алый → нежно-розовый → почти белый
-  function getTintedSprite(phraseIdx, brightness, layerShift) {
+  function getTintedSprite(cacheKeyPrefix, sprites, phraseIdx, brightness, layerShift) {
     const level = Math.round(brightness * 21);
-    const key = phraseIdx + '_' + level + '_' + layerShift;
+    const key = cacheKeyPrefix + phraseIdx + '_' + level + '_' + layerShift;
     if (tintedCache.has(key)) return tintedCache.get(key);
 
-    const src = phraseSprites[phraseIdx];
+    const src = sprites[phraseIdx];
     const c = document.createElement('canvas');
     c.width = src.width;
     c.height = src.height;
@@ -108,32 +110,47 @@
     const b = level / 21;
     let r, g, bl;
 
-    if (b < 0.28) {
-      const t = b / 0.28;
-      r = 55 + 120 * t;
-      g = 4 + 10 * t;
-      bl = 10 + 14 * t;
-    } else if (b < 0.62) {
-      const t = (b - 0.28) / 0.34;
-      r = 175 + 55 * t;
-      g = 14 + 28 * t;
-      bl = 24 + 26 * t;
-    } else if (b < 0.85) {
-      const t = (b - 0.62) / 0.23;
-      r = 230 + 18 * t;
-      g = 42 + 88 * t;
-      bl = 50 + 75 * t;
+    if (cacheKeyPrefix === 'S') {
+      // Жёлто-золотая тычинка
+      if (b < 0.4) {
+        const t = b / 0.4;
+        r = 120 + 100 * t;
+        g = 80 + 80 * t;
+        bl = 10 + 10 * t;
+      } else {
+        const t = (b - 0.4) / 0.6;
+        r = 220 + 35 * t;
+        g = 160 + 85 * t;
+        bl = 20 + 110 * t;
+      }
     } else {
-      const t = (b - 0.85) / 0.15;
-      r = 248 + 7 * t;
-      g = 130 + 100 * t;
-      bl = 125 + 105 * t;
+      // Розово-красные лепестки
+      if (b < 0.28) {
+        const t = b / 0.28;
+        r = 55 + 120 * t;
+        g = 4 + 10 * t;
+        bl = 10 + 14 * t;
+      } else if (b < 0.62) {
+        const t = (b - 0.28) / 0.34;
+        r = 175 + 55 * t;
+        g = 14 + 28 * t;
+        bl = 24 + 26 * t;
+      } else if (b < 0.85) {
+        const t = (b - 0.62) / 0.23;
+        r = 230 + 18 * t;
+        g = 42 + 88 * t;
+        bl = 50 + 75 * t;
+      } else {
+        const t = (b - 0.85) / 0.15;
+        r = 248 + 7 * t;
+        g = 130 + 100 * t;
+        bl = 125 + 105 * t;
+      }
+      const shift = (layerShift - 4) * 0.035;
+      r = Math.min(255, r * (1 + shift));
+      g = Math.min(255, g * (0.88 + shift * 0.6));
+      bl = Math.min(255, bl * (1.08 - shift * 0.5));
     }
-
-    const shift = (layerShift - 4) * 0.035;
-    r = Math.min(255, r * (1 + shift));
-    g = Math.min(255, g * (0.88 + shift * 0.6));
-    bl = Math.min(255, bl * (1.08 - shift * 0.5));
 
     tctx.drawImage(src, 0, 0);
     tctx.globalCompositeOperation = 'source-in';
@@ -144,33 +161,31 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ РОЗОВОГО ЦВЕТКА (ПИОН / КОСМЕЯ), ВИД СВЕРХУ ======
-  // Ось Y — высота цветка (глубина от камеры). X, Z — плоскость "лица".
-  const POINTS_COUNT = 6800;
+  // ====== ГЕНЕРАЦИЯ ЦВЕТКА (ВИД СВЕРХУ) ======
+  // Y — высота (глубина от камеры). X, Z — плоскость "лица".
+  const POINTS_COUNT = 14000;
   const points = [];
-  const LAYERS = 10;
+  const LAYERS = 11;
 
   for (let i = 0; i < POINTS_COUNT; i++) {
     const u = i / POINTS_COUNT;
 
-    const layerF = Math.pow(u, 0.62) * LAYERS;
+    const layerF = Math.pow(u, 0.60) * LAYERS;
     const layer = Math.min(LAYERS - 1, Math.floor(layerF));
     const inLayer = layerF - layer;
     const cup = layer / (LAYERS - 1);
 
-    // Угол с закруткой по слоям (спираль пиона)
-    const angle = i * 0.29 + layer * 2.15;
+    // Спиральная закрутка
+    const angle = i * 0.27 + layer * 2.15;
 
-    // Крупные округлые лепестки: 6 волн на оборот, с мягкой выемкой
+    // 6 округлых лепестков на оборот
     const petalPhase = angle * 6.0 + layer * 0.7;
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
-    const edgeLift = Math.pow(petalCurl, 1.25);
+    const edgeLift = Math.pow(petalCurl, 1.2);
 
-    // Радиус чаши
-    const baseR = 0.10 + Math.pow(cup, 0.82) * 1.15;
-    const r = baseR * (0.74 + 0.38 * edgeLift) * (0.90 + 0.10 * inLayer);
+    const baseR = 0.09 + Math.pow(cup, 0.80) * 1.16;
+    const r = baseR * (0.76 + 0.36 * edgeLift) * (0.90 + 0.10 * inLayer);
 
-    // Высота: центр выше, края опускаются; лепестки приподняты по гребню
     const cupDepth = Math.pow(cup, 1.3);
     let y = 0.58 - cupDepth * 1.05;
     y += edgeLift * 0.24 * (0.25 + cup);
@@ -179,19 +194,18 @@
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
 
-    // Нормаль: наружу + вверх
     const nx0 = Math.cos(angle) * (0.55 + 0.45 * cup);
     const nz0 = Math.sin(angle) * (0.55 + 0.45 * cup);
     const ny0 = 0.50 + edgeLift * 0.80;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    const j = 0.018;
+    const j = 0.012;
     const px = x + (Math.random() - 0.5) * j;
     const py = y + (Math.random() - 0.5) * j;
     const pz = z + (Math.random() - 0.5) * j;
 
-    const delay = cup * 1.9 + Math.random() * 0.20;
-    const coreDark = 0.38 + 0.62 * Math.pow(cup, 0.7);
+    const delay = cup * 1.9 + Math.random() * 0.18;
+    const coreDark = 0.34 + 0.66 * Math.pow(cup, 0.7);
 
     points.push({
       x: px, y: py, z: pz,
@@ -203,42 +217,26 @@
     });
   }
 
-  // ====== ЖЁЛТАЯ ТЫЧИНКА В ЦЕНТРЕ ======
-  const STAMEN_COUNT = 420;
+  // ====== ПЛОТНАЯ ТЫЧИНКА ИЗ ТЕКСТА ======
+  const STAMEN_COUNT = 900;
   const stamens = [];
   for (let i = 0; i < STAMEN_COUNT; i++) {
-    // Кольца тычинок вокруг центра
-    const ring = Math.pow(Math.random(), 0.7); // 0..1
+    // Плотное заполнение диска в центре
     const a = Math.random() * Math.PI * 2;
-    const rad = 0.03 + ring * 0.26;
-    // Высота: тычинки торчат вверх из сердцевины
-    const h = 0.52 + (1 - ring) * 0.28 + Math.random() * 0.08;
-    // Наклон наружу
-    const tilt = ring * 0.35;
+    const rad = Math.sqrt(Math.random()) * 0.26;
+    // Небольшая выпуклость вверх, но всё ещё вид сверху
+    const h = 0.50 + (1 - rad / 0.26) * 0.22 + Math.random() * 0.06;
 
     stamens.push({
       x: Math.cos(a) * rad,
       y: h,
       z: Math.sin(a) * rad,
-      nx: Math.cos(a) * tilt,
+      nx: Math.cos(a) * 0.2,
       ny: 1,
-      nz: Math.sin(a) * tilt,
-      delay: 0.35 + Math.random() * 0.25
+      nz: Math.sin(a) * 0.2,
+      delay: 0.30 + Math.random() * 0.25,
+      phrase: i % PHRASES.length
     });
-  }
-
-  // Спрайт для тычинки (жёлтая точка-пыльник)
-  const stamenCanvas = document.createElement('canvas');
-  stamenCanvas.width = 8;
-  stamenCanvas.height = 8;
-  {
-    const sctx = stamenCanvas.getContext('2d');
-    const grad = sctx.createRadialGradient(4, 4, 0, 4, 4, 4);
-    grad.addColorStop(0, 'rgba(255, 250, 180, 1)');
-    grad.addColorStop(0.5, 'rgba(255, 210, 60, 0.95)');
-    grad.addColorStop(1, 'rgba(255, 170, 20, 0)');
-    sctx.fillStyle = grad;
-    sctx.fillRect(0, 0, 8, 8);
   }
 
   // ====== СВЕТ ======
@@ -276,9 +274,9 @@
     vy: -0.00007 - Math.random() * 0.00010
   }));
 
-  // ====== РЕНДЕР (КАМЕРА СТРОГО СВЕРХУ ВДОЛЬ -Y) ======
+  // ====== РЕНДЕР (СТРОГО СВЕРХУ, ВДОЛЬ -Y) ======
   const FOV = 620;
-  const CAMERA_HEIGHT = 4.0; // камера над цветком
+  const CAMERA_HEIGHT = 4.0;
 
   function render(now) {
     const elapsed = (now - startTime) / 1000;
@@ -305,7 +303,8 @@
 
     const cx = width / 2;
     const cy = height / 2 + height * 0.02;
-    const scale = Math.min(width, height) * 0.31;
+    // Размер под референс
+    const scale = Math.min(width, height) * 0.40;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
 
@@ -318,7 +317,6 @@
       const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.22) / 0.55));
       const ease = 1 - Math.pow(1 - localBloom, 3);
 
-      // Бутон (сжат) → раскрытая чаша
       const openR = 0.28 + 0.72 * ease;
       const openY = 0.60 + 0.40 * ease;
       const curlOut = 0.50 + 0.50 * ease;
@@ -327,11 +325,9 @@
       let y = p.y * openY;
       let z = p.z * openR * curlOut;
 
-      // Вращение вокруг вертикальной оси Y
       let x1 = x * cosY - z * sinY;
       let z1 = x * sinY + z * cosY;
 
-      // Камера сверху: глубина по Y, на экран — X и Z
       const camDist = CAMERA_HEIGHT - y;
       if (camDist <= 0.2) continue;
       const persp = FOV / (camDist * 180);
@@ -339,7 +335,6 @@
       const sx = cx + x1 * scale * persp * 1.35;
       const sy = cy + z1 * scale * persp * 1.35;
 
-      // Нормаль (поворот вокруг Y)
       let nx1 = p.nx * cosY - p.nz * sinY;
       let nz1 = p.nx * sinY + p.nz * cosY;
 
@@ -351,7 +346,7 @@
       if (localBloom <= 0.01) continue;
 
       projected.push({
-        sx, sy, depth: -y, // ближе к камере = больше y
+        sx, sy, depth: -y,
         diffuse, alpha: localBloom,
         phrase: p.phrase,
         layer: p.layer,
@@ -359,14 +354,13 @@
       });
     }
 
-    // --- Тычинки ---
+    // --- Тычинка ---
     for (let i = 0; i < stamens.length; i++) {
       const s = stamens[i];
       const localBloom = Math.max(0, Math.min(1, (bloomProgress - s.delay) / 0.5));
       if (localBloom <= 0.01) continue;
       const ease = 1 - Math.pow(1 - localBloom, 3);
 
-      // Тычинки выдвигаются вверх при раскрытии
       const y = s.y * (0.55 + 0.45 * ease);
       const x = s.x * (0.4 + 0.6 * ease);
       const z = s.z * (0.4 + 0.6 * ease);
@@ -383,8 +377,9 @@
 
       projected.push({
         sx, sy, depth: -y,
-        diffuse: 1.0, alpha: localBloom,
-        phrase: -1,
+        diffuse: 0.95 + 0.05 * Math.random(),
+        alpha: localBloom,
+        phrase: s.phrase,
         layer: 0,
         isStamen: true
       });
@@ -394,24 +389,26 @@
 
     ctx.globalCompositeOperation = 'lighter';
 
-    const baseSpriteScale = Math.max(0.44, Math.min(0.90, width / 500));
+    const baseSpriteScale = Math.max(0.40, Math.min(0.85, width / 520));
 
     for (let i = 0; i < projected.length; i++) {
       const item = projected[i];
 
       if (item.isStamen) {
-        // Жёлтая тычинка
-        const sz = 7 * baseSpriteScale * 1.4;
+        const sprite = getTintedSprite('S', stamenPhraseSprites, item.phrase, item.diffuse, 0);
+        const w = sprite.width * baseSpriteScale * 1.05;
+        const h = sprite.height * baseSpriteScale * 1.05;
+
         ctx.globalAlpha = item.alpha * 0.95;
-        ctx.drawImage(stamenCanvas, item.sx - sz / 2, item.sy - sz / 2, sz, sz);
+        ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
         continue;
       }
 
-      const sprite = getTintedSprite(item.phrase, item.diffuse, item.layer);
+      const sprite = getTintedSprite('P', phraseSprites, item.phrase, item.diffuse, item.layer);
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
 
-      ctx.globalAlpha = item.alpha * (0.36 + item.diffuse * 0.64);
+      ctx.globalAlpha = item.alpha * (0.34 + item.diffuse * 0.66);
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
 
