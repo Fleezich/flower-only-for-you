@@ -9,48 +9,18 @@
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
     body, html {
       width: 100%; height: 100%; overflow: hidden;
-      background: #030002;
+      background: #070104;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #e0c8d0;
     }
-    /* Свет от цветка на "стене" в темноте: два слоя + конус */
-    #bgGlowFar {
-      position: absolute; inset: -20%;
-      background: radial-gradient(circle at 50% 40%,
-        rgba(255, 60, 110, 0.32) 0%,
-        rgba(190, 30, 70, 0.22) 18%,
-        rgba(110, 12, 40, 0.14) 36%,
-        rgba(40, 4, 16, 0.08) 55%,
-        transparent 75%);
-      z-index: 1; pointer-events: none;
-      filter: blur(6px);
-    }
-    #bgGlowNear {
+    #bgGlow {
       position: absolute; inset: 0;
-      background: radial-gradient(circle at 50% 40%,
-        rgba(255, 130, 160, 0.28) 0%,
-        rgba(255, 60, 100, 0.16) 14%,
-        transparent 40%);
-      z-index: 2; pointer-events: none;
-    }
-    #bgCone {
-      position: absolute; left: 50%; top: 40%;
-      width: 140vmax; height: 140vmax;
-      transform: translate(-50%, -50%);
-      background: conic-gradient(from 180deg at 50% 50%,
-        transparent 0deg,
-        rgba(255, 70, 110, 0.07) 40deg,
-        rgba(255, 70, 110, 0.12) 90deg,
-        rgba(255, 70, 110, 0.07) 140deg,
-        transparent 180deg,
-        rgba(255, 70, 110, 0.07) 220deg,
-        rgba(255, 70, 110, 0.12) 270deg,
-        rgba(255, 70, 110, 0.07) 320deg,
-        transparent 360deg);
-      border-radius: 50%;
-      z-index: 3; pointer-events: none;
-      opacity: 0.55;
-      mix-blend-mode: screen;
+      background: radial-gradient(circle at 50% 44%,
+        rgba(150, 20, 50, 0.38) 0%,
+        rgba(95, 12, 34, 0.22) 30%,
+        rgba(40, 4, 14, 0.10) 55%,
+        transparent 78%);
+      z-index: 1; pointer-events: none;
     }
     #header {
       position: absolute; top: 5%; width: 100%; text-align: center;
@@ -69,8 +39,8 @@
     #codePanel {
       position: absolute;
       left: 4%; right: 4%; bottom: 2.5%;
-      height: 22%; min-height: 120px; max-height: 200px;
-      background: rgba(14, 8, 14, 0.86);
+      height: 23%; min-height: 120px; max-height: 210px;
+      background: rgba(14, 8, 14, 0.88);
       border: 1px solid rgba(255, 130, 160, 0.14);
       border-radius: 14px;
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.05);
@@ -118,9 +88,7 @@
   </style>
 </head>
 <body>
-  <div id="bgGlowFar"></div>
-  <div id="bgCone"></div>
-  <div id="bgGlowNear"></div>
+  <div id="bgGlow"></div>
   <div id="header">для тебя:<span>|</span></div>
   <canvas id="canvas"></canvas>
 
@@ -149,7 +117,6 @@
 
   let width, height, dpr;
   function resize() {
-    // Для слабых устройств фиксируем DPR = 1
     dpr = 1;
     width = window.innerWidth;
     height = window.innerHeight;
@@ -175,7 +142,7 @@
   ];
 
   // ====== СПРАЙТЫ ======
-  const FONT_SIZE = 6;
+  const FONT_SIZE = 5;
   const SPRITE_PAD = 1;
 
   function makePhraseSprite(text, fontSize = FONT_SIZE) {
@@ -197,31 +164,28 @@
   const phraseSprites = PHRASES.map(t => makePhraseSprite(t, FONT_SIZE));
   const stamenPhraseSprites = PHRASES.map(t => makePhraseSprite(t, FONT_SIZE));
 
-  // Меньше уровней яркости = меньше canvas в памяти
-  const LEVELS = 5;
+  const LEVELS = 6;
   const tintedCache = new Map();
 
-  // Расширенная градиентная палитра
+  // Палитра под референс: тёмный бордо → насыщенный красный → алый → розовый → почти белый
   function leafColor(b, layerShift) {
-    // b: 0..1 яркость
-    // Тон по слоям: внутренние холоднее/темнее, внешние теплее
-    const warm = (layerShift - 0.5) * 0.10;
+    const warm = (layerShift - 0.5) * 0.08;
     let r, g, bl;
-    if (b < 0.18) {
-      const t = b / 0.18;
-      r = 48 + 70 * t; g = 3 + 6 * t; bl = 9 + 12 * t;
-    } else if (b < 0.42) {
-      const t = (b - 0.18) / 0.24;
-      r = 118 + 80 * t; g = 9 + 14 * t; bl = 21 + 18 * t;
-    } else if (b < 0.68) {
-      const t = (b - 0.42) / 0.26;
-      r = 198 + 42 * t; g = 23 + 34 * t; bl = 39 + 30 * t;
-    } else if (b < 0.88) {
-      const t = (b - 0.68) / 0.20;
-      r = 240 + 13 * t; g = 57 + 78 * t; bl = 69 + 62 * t;
+    if (b < 0.20) {
+      const t = b / 0.20;
+      r = 42 + 65 * t; g = 3 + 6 * t; bl = 8 + 11 * t;
+    } else if (b < 0.45) {
+      const t = (b - 0.20) / 0.25;
+      r = 107 + 85 * t; g = 9 + 16 * t; bl = 19 + 20 * t;
+    } else if (b < 0.70) {
+      const t = (b - 0.45) / 0.25;
+      r = 192 + 45 * t; g = 25 + 35 * t; bl = 39 + 32 * t;
+    } else if (b < 0.90) {
+      const t = (b - 0.70) / 0.20;
+      r = 237 + 16 * t; g = 60 + 80 * t; bl = 71 + 65 * t;
     } else {
-      const t = (b - 0.88) / 0.12;
-      r = 253 + 2 * t; g = 135 + 105 * t; bl = 131 + 115 * t;
+      const t = (b - 0.90) / 0.10;
+      r = 253 + 2 * t; g = 140 + 105 * t; bl = 136 + 112 * t;
     }
     r = Math.min(255, r * (1 + warm));
     g = Math.min(255, g * (0.88 + warm * 0.8));
@@ -231,14 +195,13 @@
 
   function stamenColor(b) {
     let r, g, bl;
-    if (b < 0.4) { const t = b / 0.4; r = 140 + 90 * t; g = 95 + 80 * t; bl = 8 + 14 * t; }
-    else { const t = (b - 0.4) / 0.6; r = 230 + 25 * t; g = 175 + 75 * t; bl = 22 + 115 * t; }
+    if (b < 0.4) { const t = b / 0.4; r = 150 + 85 * t; g = 100 + 80 * t; bl = 8 + 14 * t; }
+    else { const t = (b - 0.4) / 0.6; r = 235 + 20 * t; g = 180 + 70 * t; bl = 22 + 115 * t; }
     return [Math.round(r), Math.round(g), Math.round(bl)];
   }
 
   function getTintedSprite(prefix, sprites, phraseIdx, brightness, layerShift) {
     const level = Math.round(brightness * LEVELS);
-    // Ключ без layerShift (чтобы кэш не разрастался), но tint всё равно зависит от слоя
     const key = prefix + phraseIdx + '_' + level;
     if (tintedCache.has(key)) return tintedCache.get(key);
 
@@ -249,9 +212,7 @@
     const tctx = c.getContext('2d');
 
     const b = level / LEVELS;
-    const [r, g, bl] = prefix === 'S'
-      ? stamenColor(b)
-      : leafColor(b, layerShift);
+    const [r, g, bl] = prefix === 'S' ? stamenColor(b) : leafColor(b, layerShift);
 
     tctx.drawImage(src, 0, 0);
     tctx.globalCompositeOperation = 'source-in';
@@ -262,31 +223,33 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ ЦВЕТКА ======
-  const POINTS_COUNT = 1300;
+  // ====== ГЕНЕРАЦИЯ РОЗЫ (ПО РЕФЕРЕНСУ) ======
+  const POINTS_COUNT = 1600;
   const points = [];
-  const LAYERS = 7;
+  const LAYERS = 9;
 
   for (let i = 0; i < POINTS_COUNT; i++) {
     const u = i / POINTS_COUNT;
 
-    const layerF = Math.pow(u, 0.60) * LAYERS;
+    const layerF = Math.pow(u, 0.62) * LAYERS;
     const layer = Math.min(LAYERS - 1, Math.floor(layerF));
     const inLayer = layerF - layer;
     const cup = layer / (LAYERS - 1);
 
-    const angle = i * 0.27 + layer * 2.15;
+    // Спиральная закрутка (роза)
+    const angle = i * 0.29 + layer * 2.15;
 
-    const petalPhase = angle * 6.0 + layer * 0.7;
+    // 5 крупных лепестков на оборот (как на референсе)
+    const petalPhase = angle * 5.0 + layer * 0.8;
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
-    const edgeLift = Math.pow(petalCurl, 1.2);
+    const edgeLift = Math.pow(petalCurl, 1.4);
 
-    const baseR = 0.09 + Math.pow(cup, 0.80) * 1.16;
-    const r = baseR * (0.78 + 0.34 * edgeLift) * (0.95 + 0.05 * inLayer);
+    const baseR = 0.09 + Math.pow(cup, 0.82) * 1.16;
+    const r = baseR * (0.76 + 0.36 * edgeLift) * (0.94 + 0.06 * inLayer);
 
     const cupDepth = Math.pow(cup, 1.3);
     let y = 0.58 - cupDepth * 1.05;
-    y += edgeLift * 0.24 * (0.25 + cup);
+    y += edgeLift * 0.26 * (0.25 + cup);
     y -= inLayer * 0.03;
 
     const x = Math.cos(angle) * r;
@@ -294,7 +257,7 @@
 
     const nx0 = Math.cos(angle) * (0.55 + 0.45 * cup);
     const nz0 = Math.sin(angle) * (0.55 + 0.45 * cup);
-    const ny0 = 0.50 + edgeLift * 0.80;
+    const ny0 = 0.50 + edgeLift * 0.85;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
     const j = 0.004;
@@ -303,9 +266,12 @@
     const pz = z + (Math.random() - 0.5) * j;
 
     const delay = cup * 1.9 + Math.random() * 0.18;
-    const coreDark = 0.36 + 0.64 * Math.pow(cup, 0.7);
 
-    const isContour = (cup > 0.86) || (edgeLift > 0.92 && cup > 0.35);
+    // Тёмная сердцевина, как на референсе
+    const coreDark = 0.22 + 0.78 * Math.pow(cup, 0.65);
+
+    // Контурные точки: внешние края и гребни лепестков
+    const isContour = (cup > 0.85) || (edgeLift > 0.90 && cup > 0.30);
 
     points.push({
       x: px, y: py, z: pz,
@@ -315,17 +281,18 @@
       coreDark,
       layer,
       cup,
+      edgeLift,
       isContour
     });
   }
 
-  // ====== ТЫЧИНКА ======
-  const STAMEN_COUNT = 100;
+  // ====== ТЫЧИНКА (маленькая, как на референсе) ======
+  const STAMEN_COUNT = 70;
   const stamens = [];
   for (let i = 0; i < STAMEN_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * 0.17;
-    const h = 0.95 + (1 - rad / 0.17) * 0.22 + Math.random() * 0.02;
+    const rad = Math.sqrt(Math.random()) * 0.085;
+    const h = 0.92 + (1 - rad / 0.085) * 0.20 + Math.random() * 0.02;
     stamens.push({
       x: Math.cos(a) * rad,
       y: h,
@@ -340,12 +307,12 @@
   const flyingPetals = Array.from({ length: FLYING_PETALS }, () => ({
     x: Math.random() * width,
     y: Math.random() * height,
-    size: 5 + Math.random() * 8,
+    size: 5 + Math.random() * 7,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.018,
-    vx: (Math.random() - 0.5) * 0.28,
-    vy: -0.12 - Math.random() * 0.28,
-    alpha: 0.14 + Math.random() * 0.26,
+    vrot: (Math.random() - 0.5) * 0.016,
+    vx: (Math.random() - 0.5) * 0.25,
+    vy: -0.10 - Math.random() * 0.25,
+    alpha: 0.12 + Math.random() * 0.22,
     hue: 338 + Math.random() * 22
   }));
 
@@ -397,7 +364,8 @@
   // ====== РЕНДЕР ======
   const FOV = 620;
   const CAMERA_HEIGHT = 4.0;
-  const STRETCH_Y = 1.32; // вытягивание в длину (по вертикали экрана), не в ширину
+  const STRETCH_Y = 1.0;   // без вытягивания в длину
+  const STRETCH_X = 1.08;  // чуть шире, как на референсе
 
   const projBuf = [];
 
@@ -412,12 +380,10 @@
 
     ctx.clearRect(0, 0, width, height);
 
-    // Пульсация свечения на фоне
-    const pulse = 0.78 + 0.22 * Math.sin(elapsed * 1.5);
-    const glowIntensity = (0.5 + 0.5 * bloomProgress) * pulse;
-    document.getElementById('bgGlowFar').style.opacity = (0.75 * glowIntensity).toFixed(3);
-    document.getElementById('bgGlowNear').style.opacity = (0.9 * glowIntensity).toFixed(3);
-    document.getElementById('bgCone').style.opacity = (0.5 * glowIntensity).toFixed(3);
+    // Свечение на фоне (мягкое, как на референсе)
+    const pulse = 0.82 + 0.18 * Math.sin(elapsed * 1.4);
+    const glowIntensity = (0.55 + 0.45 * bloomProgress) * pulse;
+    document.getElementById('bgGlow').style.opacity = glowIntensity.toFixed(3);
 
     // Летящие лепестки
     for (const p of flyingPetals) {
@@ -431,8 +397,9 @@
     }
 
     const cx = width / 2;
-    const cy = height * 0.40;
-    const scale = Math.min(width, height) * 0.19;
+    const cy = height * 0.43;
+    // Размер под референс (цветок ~58% min(w,h))
+    const scale = Math.min(width, height) * 0.235;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
 
@@ -461,8 +428,7 @@
       if (camDist <= 0.2) continue;
       const persp = FOV / (camDist * 180);
 
-      const sx = cx + x1 * scale * persp * 1.35;
-      // ВЫТЯГИВАНИЕ В ДЛИНУ (по вертикали экрана)
+      const sx = cx + x1 * scale * persp * 1.35 * STRETCH_X;
       const sy = cy + z1 * scale * persp * 1.35 * STRETCH_Y;
 
       let nx1 = p.nx * cosY - p.nz * sinY;
@@ -470,7 +436,11 @@
 
       const dot = Math.max(0, nx1 * light[0] + p.ny * light[1] + nz1 * light[2]);
       let diffuse = (0.10 + dot * 1.10) * p.coreDark;
-      diffuse += (1 - localBloom) * 0.14;
+
+      // Впадины между лепестками темнее (контур лепестков)
+      diffuse *= 0.45 + 0.55 * p.edgeLift;
+
+      diffuse += (1 - localBloom) * 0.12;
       diffuse = Math.min(1, diffuse);
 
       projBuf.push({
@@ -501,7 +471,7 @@
       if (camDist <= 0.2) continue;
       const persp = FOV / (camDist * 180);
 
-      const sx = cx + x1 * scale * persp * 1.35;
+      const sx = cx + x1 * scale * persp * 1.35 * STRETCH_X;
       const sy = cy + z1 * scale * persp * 1.35 * STRETCH_Y;
 
       projBuf.push({
@@ -519,9 +489,9 @@
 
     ctx.globalCompositeOperation = 'source-over';
 
-    const baseSpriteScale = Math.max(0.54, Math.min(0.95, width / 470));
+    const baseSpriteScale = Math.max(0.48, Math.min(0.86, width / 500));
 
-    // 1) Лепестки (фантомные, с контуром)
+    // 1) Лепестки
     for (let i = 0; i < projBuf.length; i++) {
       const item = projBuf[i];
       if (item.isStamen) continue;
@@ -530,13 +500,12 @@
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
 
-      ctx.globalAlpha = item.alpha * (0.30 + item.diffuse * 0.38);
+      ctx.globalAlpha = item.alpha * (0.42 + item.diffuse * 0.52);
 
       if (item.isContour) {
-        // Контур: двойной сдвиг + повышенная альфа
-        ctx.globalAlpha = Math.min(1, ctx.globalAlpha * 1.45);
-        ctx.drawImage(sprite, item.sx - w / 2 - 0.7, item.sy - h / 2, w, h);
-        ctx.drawImage(sprite, item.sx - w / 2 + 0.7, item.sy - h / 2, w, h);
+        ctx.globalAlpha = Math.min(1, ctx.globalAlpha * 1.35);
+        ctx.drawImage(sprite, item.sx - w / 2 - 0.6, item.sy - h / 2, w, h);
+        ctx.drawImage(sprite, item.sx - w / 2 + 0.6, item.sy - h / 2, w, h);
       }
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
@@ -547,8 +516,8 @@
       if (!item.isStamen) continue;
 
       const sprite = getTintedSprite('S', stamenPhraseSprites, item.phrase, item.diffuse, 0.5);
-      const w = sprite.width * baseSpriteScale * 1.05;
-      const h = sprite.height * baseSpriteScale * 1.05;
+      const w = sprite.width * baseSpriteScale * 1.0;
+      const h = sprite.height * baseSpriteScale * 1.0;
       ctx.globalAlpha = item.alpha * 0.95;
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
