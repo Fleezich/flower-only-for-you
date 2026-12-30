@@ -9,17 +9,17 @@
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
     body, html {
       width: 100%; height: 100%; overflow: hidden;
-      background: #080104;
+      background: #100208;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #e0c8d0;
     }
     #bgGlow {
-      position: absolute; inset: 0;
-      background: radial-gradient(circle at 50% 46%,
-        rgba(140, 20, 48, 0.34) 0%,
-        rgba(85, 10, 30, 0.18) 30%,
-        rgba(35, 4, 12, 0.08) 55%,
-        transparent 78%);
+      position: absolute; inset: -10%;
+      background: radial-gradient(circle at 50% 44%,
+        rgba(210, 40, 80, 0.48) 0%,
+        rgba(140, 20, 48, 0.30) 28%,
+        rgba(65, 8, 22, 0.14) 55%,
+        transparent 80%);
       z-index: 1; pointer-events: none;
     }
     #header {
@@ -40,8 +40,8 @@
       position: absolute;
       left: 4%; right: 4%; bottom: 2.5%;
       height: 22%; min-height: 120px; max-height: 210px;
-      background: rgba(14, 8, 14, 0.90);
-      border: 1px solid rgba(255, 130, 160, 0.14);
+      background: rgba(18, 10, 18, 0.90);
+      border: 1px solid rgba(255, 130, 160, 0.18);
       border-radius: 14px;
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.05);
       backdrop-filter: blur(6px);
@@ -166,7 +166,7 @@
   const LEVELS = 6;
   const tintedCache = new Map();
 
-  // Палитра чуть розовее (больше g/b в средних и светлых тонах)
+  // Розовая палитра
   function leafColor(b, layerShift) {
     const warm = (layerShift - 0.5) * 0.06;
     let r, g, bl;
@@ -219,7 +219,6 @@
 
   for (let layer = 0; layer < LAYERS; layer++) {
     const cup = layer / (LAYERS - 1);
-    // Лепестки чуть длиннее (радиус яруса увеличен)
     const layerR = 0.15 + Math.pow(cup, 0.85) * 1.16;
     const layerPts = [];
 
@@ -238,7 +237,6 @@
           const petalHalfWidth = (0.22 + 0.12 * cup) * Math.sin(Math.PI * u * 0.95 + 0.05);
           const angle = baseAngle + v * petalHalfWidth;
 
-          // Удлинённая форма лепестка по u
           const r = layerR * (0.14 + 0.92 * u);
 
           const ridge = 1 - Math.abs(v);
@@ -270,12 +268,13 @@
     layers.push(layerPts);
   }
 
-  // ====== КРУГЛАЯ ТЫЧИНКА ======
+  // ====== МАЛЕНЬКАЯ КРУГЛАЯ ТЫЧИНКА ======
   const STAMEN_COUNT = 55;
   const stamens = [];
+  const STAMEN_RADIUS = 0.048; // меньше и круглее
   for (let i = 0; i < STAMEN_COUNT; i++) {
     const a = Math.random() * Math.PI * 2;
-    const rad = Math.sqrt(Math.random()) * 0.065;
+    const rad = Math.sqrt(Math.random()) * STAMEN_RADIUS;
     stamens.push({
       x: Math.cos(a) * rad,
       y: Math.sin(a) * rad,
@@ -350,7 +349,7 @@
 
     const elapsed = (now - startTime) / 1000;
 
-    // Прокрут в 2 раза медленнее (было 2.4 → стало 1.2)
+    // Медленное вращение (×1.2)
     if (!isDragging) targetRot += dt * 1.2;
     rot += (targetRot - rot) * Math.min(1, dt * 10);
 
@@ -370,7 +369,7 @@
     }
 
     const pulse = 0.85 + 0.15 * Math.sin(elapsed * 1.4);
-    const glowIntensity = (0.55 + 0.45 * bloomProgress) * pulse;
+    const glowIntensity = (0.60 + 0.40 * bloomProgress) * pulse;
     document.getElementById('bgGlow').style.opacity = glowIntensity.toFixed(3);
 
     for (const p of flyingPetals) {
@@ -389,6 +388,7 @@
     const baseSpriteScale = Math.max(0.58, Math.min(0.92, width / 480));
     const openR = 0.32 + 0.68 * bloomProgress;
 
+    // Фантомная прозрачность цветка
     for (let layer = 0; layer < LAYERS; layer++) {
       const layerPts = layers[layer];
 
@@ -407,7 +407,7 @@
         const w = sprite.width * baseSpriteScale;
         const h = sprite.height * baseSpriteScale;
 
-        ctx.globalAlpha = lb * 0.85;
+        ctx.globalAlpha = lb * 0.55; // приглушённый контур
         ctx.drawImage(sprite, rx - w / 2, ry - h / 2, w, h);
       }
 
@@ -431,13 +431,14 @@
         const w = sprite.width * baseSpriteScale;
         const h = sprite.height * baseSpriteScale;
 
-        ctx.globalAlpha = lb * (0.48 + diffuse * 0.46);
+        // Фантомная прозрачность (ниже, чем раньше)
+        ctx.globalAlpha = lb * (0.32 + diffuse * 0.36);
         ctx.drawImage(sprite, rx - w / 2, ry - h / 2, w, h);
       }
     }
 
-    // Круглая тычинка
-    const stamenR = Math.max(2.2, scale * 0.045);
+    // Маленькая круглая тычинка поверх
+    const stamenR = Math.max(1.8, scale * 0.038);
     ctx.beginPath();
     ctx.arc(cx, cy, stamenR, 0, Math.PI * 2);
     const sg = ctx.createRadialGradient(cx - stamenR*0.25, cy - stamenR*0.25, 0, cx, cy, stamenR);
