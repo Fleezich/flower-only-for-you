@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -224,8 +223,8 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ РОЗЫ С КОНТУРАМИ МЕЖДУ ЛЕПЕСТКАМИ ======
-  const POINTS_COUNT = 2800;
+  // ====== ГЕНЕРАЦИЯ РОЗЫ ======
+  const POINTS_COUNT = 3400;
   const points = [];
   const LAYERS = 9;
 
@@ -239,12 +238,10 @@
 
     const angle = i * 0.29 + layer * 2.15;
 
-    // 5 крупных лепестков на оборот
     const petalPhase = angle * 5.0 + layer * 0.8;
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
     const edgeLift = Math.pow(petalCurl, 1.4);
 
-    // Граница между лепестками: там, где |sin| близок к 0
     const boundary = Math.abs(Math.sin(petalPhase));
     const isBorder = boundary < 0.16;
 
@@ -264,10 +261,10 @@
     const ny0 = 0.50 + edgeLift * 0.85;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Минимальный шум, чтобы не рвать ткань
-    const j = 0.003;
+    // Минимальный шум, чтобы слова не рвали ткань, но и не выстраивались в строки
+    const j = 0.0015;
     const px = x + (Math.random() - 0.5) * j;
-    const py = y + (Math.random() - 0.5) * j;
+    const py = y + (Math.random() - 0.5) * j * 2.0;
     const pz = z + (Math.random() - 0.5) * j;
 
     const delay = cup * 1.9 + Math.random() * 0.18;
@@ -434,11 +431,10 @@
       const dot = Math.max(0, nx1 * light[0] + p.ny * light[1] + nz1 * light[2]);
       let diffuse = (0.10 + dot * 1.10) * p.coreDark;
 
-      // Внутри лепестка — без затемнения; на границе — почти чёрный контур
       if (p.isBorder) {
-        diffuse *= 0.10;
+        diffuse *= 0.08;
       } else {
-        diffuse *= 0.75 + 0.25 * p.edgeLift;
+        diffuse *= 0.80 + 0.20 * p.edgeLift;
       }
 
       diffuse += (1 - localBloom) * 0.12;
@@ -490,30 +486,33 @@
 
     ctx.globalCompositeOperation = 'source-over';
 
-    const baseSpriteScale = Math.max(0.50, Math.min(0.88, width / 500));
+    const baseSpriteScale = Math.max(0.58, Math.min(0.95, width / 470));
 
-    // 1) Лепестки
+    // 1) Контурные линии под лепестками
     for (let i = 0; i < projBuf.length; i++) {
       const item = projBuf[i];
-      if (item.isStamen) continue;
+      if (item.isStamen || !item.isBorder) continue;
+
+      const sprite = getTintedSprite('P', phraseSprites, item.phrase, 0, item.layerShift);
+      const w = sprite.width * baseSpriteScale;
+      const h = sprite.height * baseSpriteScale;
+      ctx.globalAlpha = item.alpha * 0.85;
+      ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
+    }
+
+    // 2) Основные слова лепестков
+    for (let i = 0; i < projBuf.length; i++) {
+      const item = projBuf[i];
+      if (item.isStamen || item.isBorder) continue;
 
       const sprite = getTintedSprite('P', phraseSprites, item.phrase, item.diffuse, item.layerShift);
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
-
-      if (item.isBorder) {
-        // Чёрная линия-контур между лепестками
-        ctx.globalAlpha = item.alpha * 0.95;
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(item.sx - w / 2, item.sy - h / 2, w, h);
-        continue;
-      }
-
-      ctx.globalAlpha = item.alpha * (0.42 + item.diffuse * 0.52);
+      ctx.globalAlpha = item.alpha * (0.44 + item.diffuse * 0.54);
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
 
-    // 2) Тычинка поверх
+    // 3) Тычинка поверх
     for (let i = 0; i < projBuf.length; i++) {
       const item = projBuf[i];
       if (!item.isStamen) continue;
