@@ -90,7 +90,7 @@
     "Самая кьюти"
   ];
 
-  // ====== МЕЛКИЕ СПРАЙТЫ ИЗ СЛОВ ======
+  // ====== СПРАЙТЫ ======
   const FONT_SIZE = 6;
   const SPRITE_PAD = 2;
 
@@ -113,9 +113,10 @@
   const phraseSprites = PHRASES.map(makePhraseSprite);
   const tintedCache = new Map();
 
-  function getTintedSprite(phraseIdx, brightness) {
-    const level = Math.round(brightness * 15);
-    const key = phraseIdx + '_' + level;
+  // Улучшенная палитра: тёмный бордо → насыщенный красный → алый → нежно-розовый → почти белый
+  function getTintedSprite(phraseIdx, brightness, layerShift) {
+    const level = Math.round(brightness * 19);
+    const key = phraseIdx + '_' + level + '_' + layerShift;
     if (tintedCache.has(key)) return tintedCache.get(key);
 
     const src = phraseSprites[phraseIdx];
@@ -124,82 +125,107 @@
     c.height = src.height;
     const tctx = c.getContext('2d');
 
-    const b = level / 15;
-    // Палитра под референс: тёмно-бордовый → алый → светло-розовый
-    const r = Math.round(60 + 195 * Math.pow(b, 0.75));
-    const g = Math.round(6 + 145 * Math.pow(b, 1.9));
-    const bl = Math.round(18 + 135 * Math.pow(b, 1.7));
+    const b = level / 19;
+    // Базовые каналы
+    let r, g, bl;
+
+    if (b < 0.35) {
+      // Тёмный бордо → насыщенный красный
+      const t = b / 0.35;
+      r = 70 + 130 * t;
+      g = 5 + 15 * t;
+      bl = 15 + 20 * t;
+    } else if (b < 0.70) {
+      // Насыщенный красный → алый
+      const t = (b - 0.35) / 0.35;
+      r = 200 + 35 * t;
+      g = 20 + 45 * t;
+      bl = 35 + 35 * t;
+    } else {
+      // Алый → нежно-розовый → почти белый
+      const t = (b - 0.70) / 0.30;
+      r = 235 + 20 * t;
+      g = 65 + 150 * t;
+      bl = 70 + 140 * t;
+    }
+
+    // Цветовое смещение по слоям: внутренние чуть холоднее/темнее, внешние — теплее
+    const shift = (layerShift - 3) * 0.04;
+    r = Math.min(255, r * (1 + shift));
+    g = Math.min(255, g * (0.9 + shift * 0.6));
+    bl = Math.min(255, bl * (1.05 - shift * 0.5));
 
     tctx.drawImage(src, 0, 0);
     tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = `rgb(${r},${g},${bl})`;
+    tctx.fillStyle = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(bl)})`;
     tctx.fillRect(0, 0, c.width, c.height);
 
     tintedCache.set(key, c);
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ ПЛОТНОЙ 3D-РОЗЫ ======
-  const POINTS_COUNT = 5200; // намного плотнее
+  // ====== ГЕНЕРАЦИЯ РОЗЫ (ВИД СВЕРХУ) ======
+  const POINTS_COUNT = 5600;
   const points = [];
 
-  const LAYERS = 8; // ярусов лепестков
+  const LAYERS = 9; // больше ярусов — детальнее лепестки
 
   for (let i = 0; i < POINTS_COUNT; i++) {
     const u = i / POINTS_COUNT;
 
-    // Распределение от центра к краю
-    const layerF = Math.pow(u, 0.68) * LAYERS;
+    const layerF = Math.pow(u, 0.66) * LAYERS;
     const layer = Math.min(LAYERS - 1, Math.floor(layerF));
     const inLayer = layerF - layer;
 
-    const layerR = 0.16 + (layer / (LAYERS - 1)) * 1.10;
+    // Радиус яруса
+    const layerR = 0.13 + (layer / (LAYERS - 1)) * 1.12;
 
-    // Спиральный угол + лепестковая волна
-    const angle = i * 0.37 + layer * 1.85;
+    // Спиральная закрутка + лепестковая волна (вид сверху)
+    const angle = i * 0.33 + layer * 2.05;
 
-    const petalPhase = (angle * 3.2) % (Math.PI * 2);
+    // Форма лепестка: 5 лепестковых волн на ярус
+    const petalPhase = (angle * 2.6 + layer * 0.7) % (Math.PI * 2);
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
-    const edgeLift = Math.pow(petalCurl, 1.7);
+    const edgeLift = Math.pow(petalCurl, 1.8);
 
-    // Радиус лепестка с изгибом
-    const r = layerR * (0.78 + 0.34 * edgeLift) * (0.88 + 0.12 * inLayer);
+    // Радиус с изгибом лепестка
+    const r = layerR * (0.74 + 0.38 * edgeLift) * (0.86 + 0.14 * inLayer);
 
-    // Чаша: центр выше, края опускаются; края лепестков приподняты
-    const cup = Math.pow(layer / (LAYERS - 1), 1.35);
-    const y = (0.78 - cup * 1.22) + edgeLift * 0.30 * (0.3 + cup) - inLayer * 0.09;
+    // Высота: центр приподнят, края опускаются; лепестки имеют гребни
+    const cup = Math.pow(layer / (LAYERS - 1), 1.3);
+    const y = (0.55 - cup * 0.95) + edgeLift * 0.22 * (0.3 + cup) - inLayer * 0.07;
 
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
 
-    // Нормаль наружу + вверх
-    const nx0 = Math.cos(angle) * 0.85;
-    const nz0 = Math.sin(angle) * 0.85;
-    const ny0 = 0.35 + edgeLift * 0.6;
+    // Нормаль: наружу + вверх (для света сверху)
+    const nx0 = Math.cos(angle) * 0.9;
+    const nz0 = Math.sin(angle) * 0.9;
+    const ny0 = 0.55 + edgeLift * 0.65;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Шум текстуры
-    const j = 0.022;
+    const j = 0.020;
     const px = x + (Math.random() - 0.5) * j;
     const py = y + (Math.random() - 0.5) * j;
     const pz = z + (Math.random() - 0.5) * j;
 
-    const delay = cup * 1.7 + Math.random() * 0.25;
+    const delay = cup * 1.8 + Math.random() * 0.22;
 
-    // Тёмный центр, как на референсе
-    const coreDark = 1 - 0.45 * (1 - cup);
+    // Тёмная серединка, яркие края
+    const coreDark = 1 - 0.55 * (1 - cup);
 
     points.push({
       x: px, y: py, z: pz,
       nx: nx0 / nl, ny: ny0 / nl, nz: nz0 / nl,
       delay,
       phrase: i % PHRASES.length,
-      coreDark
+      coreDark,
+      layer
     });
   }
 
-  // ====== СВЕТ ======
-  const light = normalize([-0.45, -0.70, 0.55]);
+  // ====== СВЕТ (сверху-сбоку, как на референсе) ======
+  const light = normalize([-0.40, -0.82, 0.42]);
   function normalize(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
@@ -208,7 +234,7 @@
   // ====== УПРАВЛЕНИЕ ======
   let rotY = 0;
   let targetRotY = 0;
-  let rotX = -0.22;
+  let rotX = -0.10; // почти строго сверху
   let isDragging = false;
   let lastX = 0, lastY = 0;
   const startTime = performance.now();
@@ -222,7 +248,7 @@
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     targetRotY += dx * 0.01;
-    rotX = Math.max(-0.85, Math.min(0.45, rotX + dy * 0.005));
+    rotX = Math.max(-0.65, Math.min(0.20, rotX + dy * 0.004));
     lastX = e.clientX; lastY = e.clientY;
   });
   window.addEventListener('pointerup', () => isDragging = false);
@@ -238,16 +264,15 @@
 
   // ====== РЕНДЕР ======
   const FOV = 650;
-  const CAMERA_Z = 3.7;
+  const CAMERA_Z = 3.6;
 
   function render(now) {
     const elapsed = (now - startTime) / 1000;
 
-    if (!isDragging) targetRotY += 0.0045;
+    if (!isDragging) targetRotY += 0.0040;
     rotY += (targetRotY - rotY) * 0.08;
 
-    // Раскрытие бутона ~4.2 сек
-    const bloomProgress = Math.min(1, elapsed / 4.2);
+    const bloomProgress = Math.min(1, elapsed / 4.4);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -266,7 +291,7 @@
 
     const cx = width / 2;
     const cy = height / 2 + height * 0.02;
-    const scale = Math.min(width, height) * 0.33;
+    const scale = Math.min(width, height) * 0.34;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -276,22 +301,22 @@
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
 
-      const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.26) / 0.60));
+      const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.24) / 0.58));
       const ease = 1 - Math.pow(1 - localBloom, 3);
 
-      // Бутон (сжат) → раскрытая роза
-      const openScale = 0.14 + 0.86 * ease;
-      const unfold = 0.50 + 0.50 * ease;
+      // Бутон (плотно сжат) → раскрытая роза (вид сверху)
+      const openScale = 0.12 + 0.88 * ease;
+      const unfold = 0.45 + 0.55 * ease;
 
       let x = p.x * openScale;
-      let y = p.y * (0.42 + 0.58 * ease);
+      let y = p.y * (0.40 + 0.60 * ease);
       let z = p.z * openScale * unfold;
 
-      // Вращение Y
+      // Y-вращение
       let x1 = x * cosY - z * sinY;
       let z1 = x * sinY + z * cosY;
 
-      // Вращение X
+      // X-вращение
       let y1 = y * cosX - z1 * sinX;
       let z2 = y * sinX + z1 * cosX;
 
@@ -309,15 +334,16 @@
       let nz2 = p.ny * sinX + nz1 * cosX;
 
       const dot = Math.max(0, nx1 * light[0] + ny1 * light[1] + nz2 * light[2]);
-      let diffuse = (0.14 + dot * 1.0) * p.coreDark;
-      diffuse += (1 - localBloom) * 0.14;
+      let diffuse = (0.12 + dot * 1.05) * p.coreDark;
+      diffuse += (1 - localBloom) * 0.16;
       diffuse = Math.min(1, diffuse);
 
       if (localBloom <= 0.01) continue;
 
       projected.push({
         sx, sy, z: z2, diffuse, alpha: localBloom,
-        phrase: p.phrase
+        phrase: p.phrase,
+        layer: p.layer
       });
     }
 
@@ -325,15 +351,15 @@
 
     ctx.globalCompositeOperation = 'lighter';
 
-    const baseSpriteScale = Math.max(0.48, Math.min(0.95, width / 480));
+    const baseSpriteScale = Math.max(0.46, Math.min(0.92, width / 490));
 
     for (let i = 0; i < projected.length; i++) {
       const item = projected[i];
-      const sprite = getTintedSprite(item.phrase, item.diffuse);
+      const sprite = getTintedSprite(item.phrase, item.diffuse, item.layer);
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
 
-      ctx.globalAlpha = item.alpha * (0.40 + item.diffuse * 0.60);
+      ctx.globalAlpha = item.alpha * (0.38 + item.diffuse * 0.62);
       ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
     }
 
