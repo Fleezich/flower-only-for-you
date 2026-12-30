@@ -125,7 +125,6 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // ====== ФРАЗЫ ======
   const PHRASES = [
     "Моё солнышко", "Мой лучик", "Самая лучшая", "Самая любимая",
     "Самая яркая", "Самая сильная", "Самая умная", "Самая красивая",
@@ -144,267 +143,117 @@
     const t = clamp((x - e0) / (e1 - e0), 0, 1);
     return t * t * (3 - 2 * t);
   }
-  function norm3(x, y, z) {
-    const l = Math.hypot(x, y, z) || 1;
-    return [x / l, y / l, z / l];
-  }
 
-  // Свет сверху-слева-спереди (как на фото тюльпана)
-  const LIGHT = norm3(-0.35, 0.72, 0.60);
-
-  // ====== ПАЛИТРА ТЮЛЬПАНА (18 уровней: вино -> фуксия -> розовый -> кремовый) ======
-  const PALETTE = [
-    [28, 1, 13],     // 0 глубокая щель / контур
-    [58, 3, 28],     // 1 тёмное бордо
-    [96, 6, 48],     // 2 бордово-малиновый
-    [138, 9, 72],    // 3 тёмная фуксия
-    [176, 13, 98],   // 4 фуксия тень
-    [210, 18, 122],  // 5 насыщенная фуксия
-    [234, 28, 144],  // 6 яркая малина
-    [248, 46, 162],  // 7 горячий розовый
-    [253, 72, 182],  // 8 ярко-розовый
-    [254, 102, 200], // 9 розовый
-    [254, 132, 216], // 10 нежно-розовый
-    [255, 162, 230], // 11 пастельно-розовый
-    [255, 190, 240], // 12 бледно-розовый кант
-    [255, 214, 246], // 13 кремово-розовый
-    [255, 232, 250], // 14 светлый кремовый
-    [255, 244, 253], // 15 бело-кремовый
-    [210, 140, 180], // 16 тень на кремовом
-    [140, 48, 96]    // 17 глубокая тень кремового
+  // ====== 2D-ЛЕПЕСТКИ (СЛОИ) ======
+  // Каждый лепесток описан в локальных координатах:
+  // длина L, ширина W, изгиб, волнистость, оттенок, кремовая полоса, кант.
+  // Ярусы рисуются от задних (внутренних) к передним (внешним).
+  const PETAL_LAYERS = [
+    // Внутренний сердечник (4 лепестка) — кремово-розовые, сомкнутые
+    { count: 4, R: 0.20, L: 0.86, W: 0.34, tilt: 0.92, curl: 0.10, ruffle: 0.05, pale: 0.55, stripe: 1.25, hue: 338, sat: 78, light: 0.82, offset: 0.30, phase: 0.0 },
+    // Средний внутренний (5) — нежно-розовые
+    { count: 5, R: 0.36, L: 0.96, W: 0.44, tilt: 0.78, curl: 0.14, ruffle: 0.06, pale: 0.42, stripe: 1.10, hue: 335, sat: 82, light: 0.88, offset: 0.55, phase: 1.2 },
+    // Средний внешний (5) — ярко-розовые/малиновые
+    { count: 5, R: 0.52, L: 1.00, W: 0.52, tilt: 0.62, curl: 0.18, ruffle: 0.07, pale: 0.30, stripe: 0.95, hue: 332, sat: 86, light: 0.94, offset: 0.15 + Math.PI / 5, phase: 2.4 },
+    // Внешний (5) — малина с широкой кремовой полосой и бледным кантом
+    { count: 5, R: 0.66, L: 0.92, W: 0.60, tilt: 0.42, curl: 0.22, ruffle: 0.08, pale: 0.55, stripe: 0.85, hue: 330, sat: 88, light: 1.00, offset: 0.15, phase: 3.6 }
   ];
 
-  function quantizeColor(r, g, b) {
-    let best = 0, bestD = Infinity;
-    for (let i = 0; i < PALETTE.length; i++) {
-      const p = PALETTE[i];
-      const dr = r - p[0], dg = g - p[1], db = b - p[2];
-      const d = dr * dr + dg * dg + db * db;
-      if (d < bestD) { bestD = d; best = i; }
-    }
-    return best;
-  }
+  // Рисует один 2D-лепесток в локальных координатах (0,0 — основание, вверх по Y)
+  function drawPetal(g, L, W, curl, ruffle, pale, stripe, hue, sat, light, phase, bloom) {
+    // Форма лепестка: чашевидная, с волнистым верхом и выемкой по центру
+    const segs = 28;
+    const left = [], right = [];
 
-  // ====== СПРАЙТЫ СЛОВ ======
-  const FONT_SIZE = 5;
-  const phraseSprites = PHRASES.map(text => {
-    const c = document.createElement('canvas');
-    const tctx = c.getContext('2d');
-    tctx.font = `700 ${FONT_SIZE}px sans-serif`;
-    const w = Math.ceil(tctx.measureText(text).width) + 1;
-    const h = FONT_SIZE;
-    c.width = Math.max(1, w);
-    c.height = Math.max(1, h);
-    tctx.font = `700 ${FONT_SIZE}px sans-serif`;
-    tctx.textAlign = 'center';
-    tctx.textBaseline = 'middle';
-    tctx.fillStyle = '#ffffff';
-    tctx.fillText(text, c.width / 2, c.height / 2);
-    return c;
-  });
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs; // 0 основание -> 1 верх
+      // Ширина: расширяется к середине, сужается к кончику
+      const widthProfile = Math.sin(Math.pow(u, 0.72) * Math.PI) * (0.55 + 0.45 * Math.sin(u * Math.PI * 0.5));
+      const halfW = W * widthProfile;
 
-  const tintedSprites = [];
-  for (let i = 0; i < PHRASES.length; i++) {
-    const arr = [];
-    const src = phraseSprites[i];
-    for (let ci = 0; ci < PALETTE.length; ci++) {
-      const c = document.createElement('canvas');
-      c.width = src.width;
-      c.height = src.height;
-      const tctx = c.getContext('2d');
-      tctx.drawImage(src, 0, 0);
-      tctx.globalCompositeOperation = 'source-in';
-      const col = PALETTE[ci];
-      tctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-      tctx.fillRect(0, 0, c.width, c.height);
-      arr.push(c);
-    }
-    tintedSprites.push(arr);
-  }
+      // Волнистый верх и выемка
+      const topWobble = 1 - 0.10 * Math.pow(u, 2) + ruffle * Math.cos(u * Math.PI * 3.2 + phase) * u;
+      const notch = Math.exp(-Math.pow((u - 1) * 6, 2)) * 0.055;
 
-  // ====== 4 ЯРУСА МАХРОВОГО ТЮЛЬПАНА (19 ЛЕПЕСТКОВ) ======
-  const RINGS = [
-    { count: 5, R: 0.64, H: 0.92, halfAngle: 0.62, curlOut: 0.16, yBase: 0.00, cupIn: 0.10, ruffle: 0.075, paleEdge: 0.50, stripe: 0.85, offset: 0.15 },
-    { count: 5, R: 0.52, H: 1.00, halfAngle: 0.60, curlOut: 0.05, yBase: 0.03, cupIn: 0.14, ruffle: 0.080, paleEdge: 0.30, stripe: 0.95, offset: 0.15 + Math.PI / 5 },
-    { count: 5, R: 0.38, H: 1.03, halfAngle: 0.62, curlOut: -0.07, yBase: 0.06, cupIn: 0.18, ruffle: 0.085, paleEdge: 0.18, stripe: 1.05, offset: 0.50 },
-    { count: 4, R: 0.22, H: 0.94, halfAngle: 0.72, curlOut: -0.15, yBase: 0.10, cupIn: 0.22, ruffle: 0.080, paleEdge: 0.10, stripe: 1.18, offset: 0.22 }
-  ];
+      // Изгиб вдоль оси (curl влияет на X-смещение кончика)
+      const bend = curl * Math.pow(u, 1.7) * (1 - 0.3 * u);
+      const y = L * (u * topWobble - notch) ;
+      const xCenter = bend * L * 0.35;
 
-  function petalTopLimit(v, ruffle, seed) {
-    const lobes = Math.cos(v * Math.PI * 3.2 + seed);
-    const centerNotch = Math.exp(-v * v * 14) * 0.055;
-    return 1.0 - 0.075 * v * v + ruffle * lobes - centerNotch;
-  }
-
-  function evalPetalPoint(ringIdx, petalIdx, t, s) {
-    const ring = RINGS[ringIdx];
-    const phi0 = ring.offset + (petalIdx / ring.count) * Math.PI * 2;
-    const seed = ringIdx * 2.3 + petalIdx * 1.7;
-
-    const widthFactor = 0.55 + 0.45 * Math.sin(clamp(t, 0, 1) * Math.PI * 0.68);
-    const phi = phi0 + s * ring.halfAngle * widthFactor;
-
-    const baseR = ring.R * 0.22;
-    const bulge = Math.sin(clamp(t, 0, 1) * Math.PI * 0.78);
-    let r = baseR + (ring.R - baseR) * Math.pow(bulge, 0.82);
-
-    r += ring.curlOut * Math.pow(t, 1.6) * (1 - 0.35 * s * s);
-    r -= ring.cupIn * (1 - s * s) * Math.pow(t, 1.2);
-
-    const y = ring.yBase + ring.H * Math.pow(t, 0.88)
-            + 0.04 * (1 - s * s) * Math.sin(t * Math.PI);
-
-    const x = Math.cos(phi) * r;
-    const z = Math.sin(phi) * r;
-    return [x, y, z, phi];
-  }
-
-  function evalNormal(ringIdx, petalIdx, t, s) {
-    const dt = 0.025, ds = 0.04;
-    const t1 = Math.min(0.998, t + dt), t0 = Math.max(0.002, t - dt);
-    const s1 = Math.min(0.998, s + ds), s0 = Math.max(-0.998, s - ds);
-
-    const p1 = evalPetalPoint(ringIdx, petalIdx, t1, s);
-    const p0 = evalPetalPoint(ringIdx, petalIdx, t0, s);
-    const q1 = evalPetalPoint(ringIdx, petalIdx, t, s1);
-    const q0 = evalPetalPoint(ringIdx, petalIdx, t, s0);
-
-    const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
-    const bx = q1[0] - q0[0], by = q1[1] - q0[1], bz = q1[2] - q0[2];
-
-    let nx = ay * bz - az * by;
-    let ny = az * bx - ax * bz;
-    let nz = ax * by - ay * bx;
-
-    const radX = Math.cos(p1[3]);
-    const radZ = Math.sin(p1[3]);
-    if (nx * radX + nz * radZ < 0) { nx = -nx; ny = -ny; nz = -nz; }
-
-    const len = Math.hypot(nx, ny, nz) || 1;
-    return [nx / len, ny / len, nz / len];
-  }
-
-  function evalTulipColor(ringIdx, petalIdx, t, s, nx, ny, nz, isContour) {
-    if (isContour) return [30, 1, 14];
-
-    const ringFrac = ringIdx / (RINGS.length - 1);
-    const ring = RINGS[ringIdx];
-    const seed = ringIdx * 2.3 + petalIdx * 1.7;
-
-    const diff = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-    const rim = Math.pow(1 - Math.abs(ny), 1.5) * 0.30;
-
-    let r, g, b;
-    if (ringFrac < 0.5) {
-      const k = ringFrac / 0.5;
-      r = 216 + 26 * k;
-      g = 22 + 40 * k;
-      b = 128 + 44 * k;
-    } else {
-      const k = (ringFrac - 0.5) / 0.5;
-      r = 242 + 10 * k;
-      g = 62 + 48 * k;
-      b = 172 + 34 * k;
+      // Левая и правая стороны (лёгкая асимметрия для живости)
+      left.push([xCenter - halfW, y]);
+      right.push([xCenter + halfW, y]);
     }
 
-    const feather = 0.04 * Math.sin(s * 32 + t * 7 + seed);
-    const stripeW = 0.32 + 0.08 * Math.sin(t * Math.PI * 0.85) + feather;
-    const stripeRaw = Math.exp(-Math.pow(s / stripeW, 2)) *
-                      smoothstep(0.05, 0.36, t) *
-                      (0.90 - 0.12 * t);
-    const streaks = 0.09 * Math.sin(s * 44 + seed) * Math.exp(-s * s * 3);
-    const st = clamp((stripeRaw + streaks * stripeRaw) * ring.stripe * 0.88, 0, 0.94);
+    // Контур
+    g.beginPath();
+    g.moveTo(left[0][0], left[0][1]);
+    for (let i = 1; i <= segs; i++) g.lineTo(left[i][0], left[i][1]);
+    for (let i = segs; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
+    g.closePath();
 
-    r = r + (255 - r) * st;
-    g = g + (238 - g) * st;
-    b = b + (248 - b) * st;
+    // Базовый градиент (свет слева-сверху)
+    const grad = g.createLinearGradient(-W * 0.6, L, W * 0.6, 0);
+    const l = light;
+    grad.addColorStop(0.0, `hsl(${hue}, ${sat}%, ${34 * l}%)`);
+    grad.addColorStop(0.35, `hsl(${hue}, ${sat}%, ${52 * l}%)`);
+    grad.addColorStop(0.70, `hsl(${hue}, ${sat}%, ${68 * l}%)`);
+    grad.addColorStop(1.0, `hsl(${hue}, ${sat}%, ${80 * l}%)`);
+    g.fillStyle = grad;
+    g.fill();
 
-    const edgePale = smoothstep(0.68, 0.94, Math.abs(s)) * ring.paleEdge;
-    r = r + (255 - r) * edgePale;
-    g = g + (204 - g) * edgePale;
-    b = b + (228 - b) * edgePale;
+    // Внутренняя тень у основания (глубина чаши)
+    const baseGrad = g.createLinearGradient(0, 0, 0, L * 0.45);
+    baseGrad.addColorStop(0, `hsla(${hue}, ${sat}%, 12%, 0.55)`);
+    baseGrad.addColorStop(1, `hsla(${hue}, ${sat}%, 20%, 0)`);
+    g.fillStyle = baseGrad;
+    g.fill();
 
-    const baseDark = smoothstep(0.28, 0.0, t) * 0.58;
-    r *= (1 - baseDark * 0.60);
-    g *= (1 - baseDark * 0.85);
-    b *= (1 - baseDark * 0.66);
+    // Кремовая продольная полоса по центру
+    g.save();
+    g.clip();
+    const stripeW = W * (0.22 + 0.10 * stripe);
+    const sg = g.createLinearGradient(-stripeW, 0, stripeW, 0);
+    sg.addColorStop(0, 'rgba(255, 240, 248, 0)');
+    sg.addColorStop(0.3, `rgba(255, 242, 250, ${0.55 * stripe})`);
+    sg.addColorStop(0.5, `rgba(255, 248, 253, ${0.85 * stripe})`);
+    sg.addColorStop(0.7, `rgba(255, 242, 250, ${0.55 * stripe})`);
+    sg.addColorStop(1, 'rgba(255, 240, 248, 0)');
+    g.fillStyle = sg;
+    g.fillRect(-stripeW, 0, stripeW * 2, L);
 
-    const ax = Math.abs(s);
-    const edgeDark = smoothstep(0.86, 0.995, ax) * 0.55 + smoothstep(0.92, 1.0, t) * 0.45;
-    r *= (1 - edgeDark * 0.58);
-    g *= (1 - edgeDark * 0.86);
-    b *= (1 - edgeDark * 0.64);
-
-    const shade = 0.38 + 0.80 * diff + rim;
-    r *= shade; g *= shade; b *= shade;
-
-    const hl = (stripeRaw * 0.60 + edgePale * 0.35) * (0.22 + 0.55 * diff) * 24;
-    r += hl; g += hl * 0.88; b += hl * 0.94;
-
-    return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
-  }
-
-  // ====== ГЕНЕРАЦИЯ ТОЧЕК-СЛОВ НА 3D-ПОВЕРХНОСТИ ТЮЛЬПАНА ======
-  const points = [];
-  let phraseCounter = 0;
-
-  for (let w = 0; w < RINGS.length; w++) {
-    const ring = RINGS[w];
-    const ringFrac = w / (RINGS.length - 1);
-
-    for (let p = 0; p < ring.count; p++) {
-      const seed = w * 2.3 + p * 1.7;
-
-      const NT = 22;
-      const NS = 11;
-
-      for (let it = 0; it <= NT; it++) {
-        const tBase = it / NT;
-        const tLimit = petalTopLimit(0, ring.ruffle, seed);
-
-        for (let is = -NS; is <= NS; is++) {
-          const sRaw = is / NS + (it % 2 === 0 ? 0.045 : -0.045);
-          const s = clamp(sRaw, -1, 1);
-
-          const maxT = petalTopLimit(s, ring.ruffle, seed);
-          const t = tBase * maxT;
-          if (t > maxT) continue;
-
-          const [x, y, z] = evalPetalPoint(w, p, t, s);
-          const [nx, ny, nz] = evalNormal(w, p, t, s);
-
-          const isContour = (Math.abs(s) > 0.90) || (t > maxT * 0.955) || (t < 0.045);
-
-          const col = evalTulipColor(w, p, t, s, nx, ny, nz, isContour);
-
-          const delay = (1 - ringFrac) * 0.18 + p * 0.015 + Math.random() * 0.08;
-
-          points.push({
-            x, y, z,
-            col,
-            isContour,
-            ringFrac,
-            delay,
-            scaleJitter: 0.86 + Math.random() * 0.28,
-            phrase: phraseCounter++ % PHRASES.length
-          });
-        }
-      }
+    // Перьевые прожилки
+    g.strokeStyle = `rgba(255, 230, 245, ${0.18 * stripe})`;
+    g.lineWidth = Math.max(0.5, W * 0.012);
+    for (let k = -3; k <= 3; k++) {
+      g.beginPath();
+      const off = k * stripeW * 0.22;
+      g.moveTo(off * 0.2, L * 0.12);
+      g.quadraticCurveTo(off * 1.2, L * 0.55, off * 1.6, L * 0.92);
+      g.stroke();
     }
-  }
+    g.restore();
 
-  // ====== ЗАПЕКАНИЕ МЯГКОГО СВЕЧЕНИЯ ЦВЕТКА (ДЛЯ ОРЕОЛА) ======
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = 64; glowCanvas.height = 64;
-  (function buildGlow() {
-    const gctx = glowCanvas.getContext('2d');
-    const grad = gctx.createRadialGradient(32, 34, 2, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(255, 80, 155, 0.70)');
-    grad.addColorStop(0.5, 'rgba(210, 30, 110, 0.38)');
-    grad.addColorStop(1, 'rgba(100, 10, 45, 0)');
-    gctx.fillStyle = grad;
-    gctx.fillRect(0, 0, 64, 64);
-  })();
+    // Бледный кант по краям (как на фото)
+    g.save();
+    g.clip();
+    g.strokeStyle = `rgba(255, 214, 232, ${0.65 * pale})`;
+    g.lineWidth = Math.max(1, W * 0.06);
+    g.beginPath();
+    g.moveTo(left[0][0], left[0][1]);
+    for (let i = 1; i <= segs; i++) g.lineTo(left[i][0], left[i][1]);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(right[0][0], right[0][1]);
+    for (let i = 1; i <= segs; i++) g.lineTo(right[i][0], right[i][1]);
+    g.stroke();
+    g.restore();
+
+    // Тёмная окантовка контура (глубина перекрытия)
+    g.strokeStyle = `hsla(${hue}, ${sat}%, 16%, 0.75)`;
+    g.lineWidth = Math.max(1, W * 0.035);
+    g.stroke();
+  }
 
   // ====== ЛЕТЯЩИЕ ЛЕПЕСТКИ ======
   const FLYING_PETALS = 5;
@@ -457,13 +306,7 @@
   });
   window.addEventListener('pointerup', () => isDragging = false);
 
-  // ====== РЕНДЕР (3D-БОКАЛ ТЮЛЬПАНА С КАМЕРОЙ СВЕРХУ) ======
-  const PITCH = 1.35; // ~77° вниз: вид почти строго сверху в чашу цветка
-  const cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
-  const FOV = 3.2;
-  const CAM_Z = 3.8;
-
-  const projBuf = [];
+  // ====== РЕНДЕР 2D-ТЮЛЬПАНА С ВЕРХНЕЙ ПЕРСПЕКТИВОЙ ======
   let lastT = performance.now();
 
   function render(now) {
@@ -475,6 +318,7 @@
     rotY += (targetRotY - rotY) * Math.min(1, dt * 8);
 
     const bloom = Math.min(1, elapsed / 4.6);
+    const easeBloom = 1 - Math.pow(1 - bloom, 3);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -482,10 +326,12 @@
     const cy = height * 0.50;
     const scale = Math.min(width, height) * 0.46;
 
+    // Фоновое свечение
     const pulse = 0.86 + 0.14 * Math.sin(elapsed * 1.4);
     const glowIntensity = (0.55 + 0.45 * bloom) * pulse;
     document.getElementById('bgGlow').style.opacity = glowIntensity.toFixed(3);
 
+    // Летящие лепестки
     for (const p of flyingPetals) {
       p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
       if (p.y < -30) { p.y = height + 30; p.x = Math.random() * width; }
@@ -494,95 +340,116 @@
       drawFlyingPetal(p);
     }
 
+    // Ореол
     const glowSize = scale * 2.3;
+    const glowCanvas = document.createElement('canvas');
+    // (кэшируем ниже — см. buildGlow)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.36 * bloom;
-    ctx.drawImage(glowCanvas, cx - glowSize / 2, cy - glowSize / 2, glowSize, glowSize);
+    ctx.drawImage(glowCanvasCache, cx - glowSize / 2, cy - glowSize / 2, glowSize, glowSize);
     ctx.restore();
 
+    // ====== РИСОВАНИЕ ЦВЕТКА ======
+    // Верхняя перспектива: сплющиваем по вертикали (вид сверху) и
+    // раскрываем лепестки веером вокруг центра.
+    // Порядок: от внутренних (задних) к внешним (передним).
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const openRadial = 0.46 + 0.54 * bloom;
-    const openCurl = 0.15 + 0.85 * bloom;
+    const viewSquash = 0.62; // верхняя перспектива: чаша чуть сплюснута
+    const openRadial = 0.34 + 0.66 * easeBloom; // сжатый бутон -> раскрытая чаша
+    const openTilt = 0.55 + 0.45 * easeBloom;   // лепестки отгибаются
 
-    projBuf.length = 0;
+    // Кэш «плоскости» цветка: рисуем в локальных координатах,
+    // затем трансформируем на экран.
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Верхняя перспектива: лёгкий наклон плоскости цветка
+    ctx.scale(1, viewSquash);
 
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
+    // Проходим ярусы от внутреннего к внешнему
+    for (let li = 0; li < PETAL_LAYERS.length; li++) {
+      const layer = PETAL_LAYERS[li];
 
-      const lb = clamp((bloom - p.delay * 0.65) / 0.55, 0, 1);
-      if (lb <= 0.01) continue;
-      const ease = 1 - Math.pow(1 - lb, 3);
+      for (let pi = 0; pi < layer.count; pi++) {
+        const phi0 = layer.offset + (pi / layer.count) * Math.PI * 2;
 
-      const rScale = openRadial * (0.62 + 0.38 * ease);
-      let x = p.x * rScale;
-      let y = p.y * (1.04 - 0.04 * ease);
-      let z = p.z * rScale;
+        // Прокрутка: угол вращается вместе с rotY
+        const phi = phi0 + rotY;
 
-      let x1 = x * cosY - z * sinY;
-      let z1 = x * sinY + z * cosY;
+        // Видимость/глубина: лепестки с phi в диапазоне "сзади" рисуем первыми
+        // Упрощённо: сортируем по sin(phi) — задние (sin<0) раньше передних
+        const depth = Math.sin(phi);
+        // (в рамках яруса порядок задаётся сортировкой ниже — но для простоты
+        //  рисуем по кругу, начиная с дальних; используем массив и сортируем)
 
-      let yCam = y * cosP - z1 * sinP;
-      let zCam = y * sinP + z1 * cosP;
+        // Радиус/масштаб с учётом раскрытия
+        const rad = layer.R * openRadial;
+        const tilt = layer.tilt * openTilt;
 
-      const camDist = CAM_Z - zCam * 0.55;
-      if (camDist <= 0.4) continue;
-      const persp = FOV / camDist;
+        // Центр основания лепестка на плоскости чаши
+        const baseX = Math.cos(phi) * rad * scale;
+        const baseY = Math.sin(phi) * rad * scale * 0.55;
 
-      const sx = cx + x1 * scale * persp * 0.52;
-      const sy = cy - (yCam - 0.46) * scale * persp * 0.52;
+        // Направление «вверх» лепестка в плоскости (наружу от центра + вверх)
+        const dirX = Math.cos(phi) * 0.85 * tilt;
+        const dirY = -0.9 * tilt + Math.sin(phi) * 0.25 * tilt;
 
-      let nx1 = (p.x - 0) / (Math.hypot(p.x, p.z) || 1);
-      let nz1 = p.z / (Math.hypot(p.x, p.z) || 1);
-      let ndx = nx1 * cosY - nz1 * sinY;
-      let ndz = nx1 * sinY + nz1 * cosY;
-      const lightApprox = 0.78 + 0.22 * (ndx * -0.5 + ndz * 0.5);
-      const shadeMod = p.isContour ? 1.0 : lightApprox;
+        // Угол поворота лепестка
+        const angle = Math.atan2(dirX, -dirY) + (Math.cos(phi) * 0.15);
 
-      let r = p.col[0] * shadeMod;
-      let g = p.col[1] * shadeMod;
-      let b = p.col[2] * shadeMod;
-      const ci = quantizeColor(r, g, b);
+        const L = layer.L * scale * (0.72 + 0.28 * easeBloom);
+        const W = layer.W * scale * (0.80 + 0.20 * easeBloom);
 
-      projBuf.push({
-        sx, sy,
-        depth: zCam,
-        ci,
-        phrase: p.phrase,
-        isContour: p.isContour,
-        scaleJitter: p.scaleJitter,
-        alpha: ease
-      });
-    }
+        // Блики/затемнение по глубине
+        const depthShade = 0.72 + 0.28 * (0.5 + 0.5 * depth);
+        const light = layer.light * depthShade;
 
-    projBuf.sort((a, b) => a.depth - b.depth);
+        ctx.save();
+        ctx.translate(baseX, baseY);
+        ctx.rotate(angle);
 
-    ctx.globalCompositeOperation = 'source-over';
-    const baseSpriteScale = Math.max(0.56, Math.min(0.86, width / 500));
+        // Лёгкое перспективное сужение к кончику
+        ctx.scale(1, 1 + 0.06 * (1 - easeBloom));
 
-    for (let i = 0; i < projBuf.length; i++) {
-      const item = projBuf[i];
-      const sprite = tintedSprites[item.phrase][item.ci];
-      const k = baseSpriteScale * item.scaleJitter;
-      const w = sprite.width * k;
-      const h = sprite.height * k;
-
-      ctx.globalAlpha = item.isContour
-        ? Math.min(1, item.alpha * 0.95)
-        : Math.min(0.92, item.alpha * 0.82);
-
-      if (item.isContour) {
-        ctx.drawImage(sprite, item.sx - w / 2 - 0.5, item.sy - h / 2, w, h);
-        ctx.drawImage(sprite, item.sx - w / 2 + 0.5, item.sy - h / 2, w, h);
-      } else {
-        ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
+        drawPetal(
+          ctx, L, W,
+          layer.curl * (0.6 + 0.4 * easeBloom),
+          layer.ruffle, layer.pale, layer.stripe,
+          layer.hue, layer.sat, light, layer.phase + phi0
+        );
+        ctx.restore();
       }
     }
 
-    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Небольшая тень под цветком
+    ctx.save();
+    ctx.globalAlpha = 0.25 * easeBloom;
+    const shadowGrad = ctx.createRadialGradient(cx, cy + scale * 0.35, 0, cx, cy + scale * 0.35, scale * 0.9);
+    shadowGrad.addColorStop(0, 'rgba(0,0,0,0.6)');
+    shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + scale * 0.35, scale * 0.85, scale * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     requestAnimationFrame(render);
   }
+
+  // Кэш ореола
+  const glowCanvasCache = document.createElement('canvas');
+  glowCanvasCache.width = 64; glowCanvasCache.height = 64;
+  (function buildGlow() {
+    const gctx = glowCanvasCache.getContext('2d');
+    const grad = gctx.createRadialGradient(32, 34, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 80, 155, 0.70)');
+    grad.addColorStop(0.5, 'rgba(210, 30, 110, 0.38)');
+    grad.addColorStop(1, 'rgba(100, 10, 45, 0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 64);
+  })();
 
   requestAnimationFrame(render);
 
