@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Для тебя</title>
+  <!-- Подключаем Telegram WebApp SDK (опционально) -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #2a0812 0%, #12030a 55%, #050105 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #e0c8d0;
+    }
+    #header {
+      position: absolute;
+      top: 6%;
+      width: 100%;
+      text-align: center;
+      font-size: 22px;
+      letter-spacing: 1.5px;
+      color: #d8b4be;
+      text-shadow: 0 0 12px rgba(255, 80, 120, 0.35);
+      z-index: 10;
+      pointer-events: none;
+    }
+    #header span {
+      opacity: 0.6;
+      animation: blink 1.2s infinite;
+    }
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #hint {
+      position: absolute;
+      bottom: 5%;
+      width: 100%;
+      text-align: center;
+      font-size: 12px;
+      color: rgba(216, 180, 190, 0.35);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="header">для тебя:<span>|</span></div>
+  <canvas id="canvas"></canvas>
+  <div id="hint">потяни, чтобы повернуть</div>
+
+<script>
+(() => {
+  // Инициализация Telegram WebApp (если открыто внутри Telegram)
+  if (window.Telegram && window.Telegram.WebApp) {
+    window.Telegram.WebApp.ready();
+    window.Telegram.WebApp.expand();
+  }
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { alpha: true });
+
+  let width, height, dpr;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- 1. Создаём текстовую текстуру-частицу "Для тебя" ---
+  const particleCanvas = document.createElement('canvas');
+  const pCtx = particleCanvas.getContext('2d');
+  const fontSize = 8;
+  particleCanvas.width = 36;
+  particleCanvas.height = 12;
+
+  function renderWordParticle(color) {
+    pCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+    pCtx.font = `600 ${fontSize}px sans-serif`;
+    pCtx.textAlign = 'center';
+    pCtx.textBaseline = 'middle';
+    pCtx.fillStyle = color;
+    pCtx.fillText('Для тебя', particleCanvas.width / 2, particleCanvas.height / 2);
+  }
+
+  // --- 2. Генерация 3D-точек розы ---
+  // Используем математическую модель лепестков (сферическая/spiral rose)
+  const POINTS_COUNT = 2200;
+  const points = [];
+
+  for (let i = 0; i < POINTS_COUNT; i++) {
+    // t от 0 до 1 (от центра к краям)
+    const t = Math.pow(i / POINTS_COUNT, 0.65);
+    // Угол закрутки спирали
+    const theta = i * 0.38 + Math.sin(i * 0.05) * 0.5;
+    
+    // Радиус и высота бутона
+    const petalWave = Math.abs(Math.sin(theta * 1.8));
+    const r = 1.3 * t * (0.55 + 0.45 * petalWave);
+    const y = (0.5 - t) * 1.4 + Math.sin(theta * 3) * 0.15 * t;
+
+    // Формируем координаты в пространстве
+    const x = Math.cos(theta) * r;
+    const z = Math.sin(theta) * r;
+
+    // Нормаль (для освещения) — приблизительно наружу от центра
+    const len = Math.hypot(x, y + 0.2, z) || 1;
+    const nx = x / len;
+    const ny = (y + 0.25) / len;
+    const nz = z / len;
+
+    // Немного случайного шума для "пушистости" текста
+    const jitter = 0.03;
+    points.push({
+      x: x + (Math.random() - 0.5) * jitter,
+      y: y + (Math.random() - 0.5) * jitter,
+      z: z + (Math.random() - 0.5) * jitter,
+      nx, ny, nz,
+      delay: t * 1.8 + Math.random() * 0.2 // задержка раскрытия от центра к краям
+    });
+  }
+
+  // --- 3. Освещение (как в референсе) ---
+  const light = normalize([-0.45, -0.70, 0.55]);
+  function normalize(v) {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0]/l, v[1]/l, v[2]/l];
+  }
+
+  // Кэш цветов, чтобы не перерисовывать слово каждый кадр
+  const colorCache = new Map();
+  function getParticleSprite(diffuse) {
+    // Квантуем яркость в 16 уровней
+    const level = Math.round(diffuse * 15);
+    if (colorCache.has(level)) return colorCache.get(level);
+
+    const b = level / 15;
+    // Палитра: от тёмно-бордового к нежно-розово-белому
+    const r = Math.round(90 + 165 * Math.pow(b, 0.8));
+    const g = Math.round(12 + 130 * Math.pow(b, 1.8));
+    const bl = Math.round(28 + 120 * Math.pow(b, 1.6));
+    const color = `rgb(${r},${g},${bl})`;
+    
+    renderWordParticle(color);
+    // Копируем спрайт
+    const c = document.createElement('canvas');
+    c.width = particleCanvas.width;
+    c.height = particleCanvas.height;
+    c.getContext('2d').drawImage(particleCanvas, 0, 0);
+    colorCache.set(level, c);
+    return c;
+  }
+
+  // --- 4. Управление вращением и временем ---
+  let rotY = 0;
+  let targetRotY = 0;
+  let rotX = -0.25;
+  let isDragging = false;
+  let lastX = 0, lastY = 0;
+  let startTime = performance.now();
+
+  canvas.addEventListener('pointerdown', e => {
+    isDragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    targetRotY += dx * 0.01;
+    rotX = Math.max(-0.9, Math.min(0.5, rotX + dy * 0.005));
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener('pointerup', () => isDragging = false);
+
+  // --- 5. Главный цикл рендера ---
+  const FOV = 650;
+  const CAMERA_Z = 3.6;
+
+  function render(now) {
+    const elapsed = (now - startTime) / 1000;
+
+    // Плавное авто-вращение
+    if (!isDragging) {
+      targetRotY += 0.0045;
+    }
+    rotY += (targetRotY - rotY) * 0.08;
+
+    // Фаза раскрытия (от 0 до 1 за ~3 секунды)
+    const bloomProgress = Math.min(1, elapsed / 3.2);
+
+    // Очистка с лёгким шлейфом для мягкости
+    ctx.clearRect(0, 0, width, height);
+
+    const cx = width / 2;
+    const cy = height / 2 + 20;
+    const scale = Math.min(width, height) * 0.34;
+
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+    // Сортируем по Z ( Painter's algorithm ), чтобы ближние слова были поверх
+    const projected = [];
+
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      
+      // Индивидуальный прогресс раскрытия лепестка
+      const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.35) / 0.65));
+      // Ease-out cubic
+      const ease = 1 - Math.pow(1 - localBloom, 3);
+      
+      // В начале цветок сжат в бутон (масштаб 0.2), затем раскрывается (1.0)
+      const openScale = 0.18 + 0.82 * ease;
+      const unfold = 0.6 + 0.4 * ease;
+
+      let x = p.x * openScale;
+      let y = p.y * (0.5 + 0.5 * ease);
+      let z = p.z * openScale * unfold;
+
+      // Поворот вокруг Y
+      let x1 = x * cosY - z * sinY;
+      let z1 = x * sinY + z * cosY;
+
+      // Поворот вокруг X
+      let y1 = y * cosX - z1 * sinX;
+      let z2 = y * sinX + z1 * cosX;
+
+      // Проекция
+      const camDist = CAMERA_Z - z2 * 0.55;
+      if (camDist <= 0.2) continue;
+      const persp = FOV / (camDist * 180);
+      
+      const screenX = cx + x1 * scale * persp * 1.4;
+      const screenY = cy + y1 * scale * persp * 1.4;
+
+      // Поворот нормали
+      let nx1 = p.nx * cosY - p.nz * sinY;
+      let nz1 = p.nx * sinY + p.nz * cosY;
+      let ny1 = p.ny * cosX - nz1 * sinX;
+      let nz2 = p.ny * sinX + nz1 * cosX;
+
+      // Диффузное освещение + лёгкий ambient
+      const dot = Math.max(0, nx1 * light[0] + ny1 * light[1] + nz2 * light[2]);
+      const diffuse = Math.min(1, 0.16 + dot * 0.95 + (1 - localBloom) * 0.2);
+
+      // Прозрачность появления
+      if (localBloom <= 0.01) continue;
+
+      projected.push({
+        sx: screenX,
+        sy: screenY,
+        z: z2,
+        diffuse,
+        alpha: localBloom
+      });
+    }
+
+    // Сортируем дальние сначала
+    projected.sort((a, b) => a.z - b.z);
+
+    // Рисуем слова
+    ctx.globalCompositeOperation = 'lighter'; // эффект свечения как у светящихся точек
+    const baseSpriteScale = Math.max(0.55, Math.min(1.1, width / 480));
+
+    for (let i = 0; i < projected.length; i++) {
+      const item = projected[i];
+      const sprite = getParticleSprite(item.diffuse);
+      
+      const w = sprite.width * baseSpriteScale;
+      const h = sprite.height * baseSpriteScale;
+      
+      ctx.globalAlpha = item.alpha * (0.45 + item.diffuse * 0.55);
+      ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
