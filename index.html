@@ -16,9 +16,9 @@
     #bgGlow {
       position: absolute; inset: -15%;
       background: radial-gradient(circle at 50% 46%,
-        rgba(220, 50, 110, 0.42) 0%,
-        rgba(140, 20, 70, 0.26) 30%,
-        rgba(60, 8, 30, 0.12) 55%,
+        rgba(210, 40, 100, 0.42) 0%,
+        rgba(135, 18, 65, 0.26) 30%,
+        rgba(58, 8, 28, 0.12) 55%,
         transparent 80%);
       z-index: 1; pointer-events: none;
     }
@@ -163,17 +163,24 @@
   const LEVELS = 6;
   const tintedCache = new Map();
 
-  // Палитра тюльпана: фуксия → малиновый → светло-розовый → кремовый
-  function tulipColor(b) {
+  // Палитра тюльпана (фото): фуксия/малина → розовый → кремовый
+  function tulipColor(b, cup) {
+    // cup: 1 внешний (более малиновый), 0 внутренний (светлее)
     let r, g, bl;
-    if (b < 0.22) { const t = b / 0.22; r = 92 + 80 * t; g = 6 + 18 * t; bl = 38 + 42 * t; }
-    else if (b < 0.50) { const t = (b - 0.22) / 0.28; r = 172 + 55 * t; g = 24 + 46 * t; bl = 80 + 68 * t; }
-    else if (b < 0.78) { const t = (b - 0.50) / 0.28; r = 227 + 24 * t; g = 70 + 80 * t; bl = 148 + 62 * t; }
-    else { const t = (b - 0.78) / 0.22; r = 251 + 4 * t; g = 150 + 85 * t; bl = 210 + 40 * t; }
+    if (b < 0.22) { const t = b / 0.22; r = 90 + 75 * t; g = 6 + 16 * t; bl = 40 + 40 * t; }
+    else if (b < 0.50) { const t = (b - 0.22) / 0.28; r = 165 + 60 * t; g = 22 + 44 * t; bl = 80 + 66 * t; }
+    else if (b < 0.78) { const t = (b - 0.50) / 0.28; r = 225 + 26 * t; g = 66 + 82 * t; bl = 146 + 62 * t; }
+    else { const t = (b - 0.78) / 0.22; r = 251 + 4 * t; g = 148 + 88 * t; bl = 208 + 42 * t; }
+
+    // Внутренние лепестки чуть светлее/кремовее
+    const innerLight = (1 - cup) * 28;
+    r = Math.min(255, r + innerLight * 0.4);
+    g = Math.min(255, g + innerLight * 0.75);
+    bl = Math.min(255, bl + innerLight * 0.6);
     return [Math.round(r), Math.round(g), Math.round(bl)];
   }
 
-  function getTintedSprite(prefix, sprites, phraseIdx, brightness) {
+  function getTintedSprite(prefix, sprites, phraseIdx, brightness, cup) {
     const level = Math.round(brightness * LEVELS);
     const key = prefix + phraseIdx + '_' + level;
     if (tintedCache.has(key)) return tintedCache.get(key);
@@ -185,7 +192,7 @@
     const tctx = c.getContext('2d');
 
     const b = level / LEVELS;
-    const [r, g, bl] = tulipColor(b);
+    const [r, g, bl] = tulipColor(b, cup ?? 0.5);
 
     tctx.drawImage(src, 0, 0);
     tctx.globalCompositeOperation = 'source-in';
@@ -196,7 +203,7 @@
     return c;
   }
 
-  // ====== КРУГЛАЯ ТЫЧИНКА (ЖЁЛТЫЙ КРУГ ИЗ ТЕКСТА) ======
+  // ====== МАЛЕНЬКАЯ КРУГЛАЯ ТЫЧИНКА (КАК НА РЕФЕРЕНСЕ) ======
   function makeStamenCircleSprite() {
     const S = 96;
     const c = document.createElement('canvas');
@@ -207,8 +214,8 @@
     const cx = S / 2, cy = S / 2;
 
     const grad = tctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, S * 0.48);
-    grad.addColorStop(0, 'rgba(255, 230, 90, 1)');
-    grad.addColorStop(0.55, 'rgba(250, 195, 40, 1)');
+    grad.addColorStop(0, 'rgba(255, 235, 110, 1)');
+    grad.addColorStop(0.55, 'rgba(250, 200, 45, 1)');
     grad.addColorStop(0.88, 'rgba(215, 150, 15, 0.96)');
     grad.addColorStop(1, 'rgba(160, 100, 5, 0)');
     tctx.fillStyle = grad;
@@ -252,77 +259,71 @@
 
   const stamenCircleSprite = makeStamenCircleSprite();
 
-  // ====== 2D-ГЕНЕРАЦИЯ ТЮЛЬПАНА (ВИД СВЕРХУ-СБОКУ, ЧАША) ======
+  // ====== 2D-ТЮЛЬПАН СВЕРХУ ======
+  // 6 ярусов, широкие округлые лепестки с выемкой на кончике.
   const LAYERS = 6;
   const layers = [];
   let phraseCounter = 0;
 
-  // Параметры лепестков по ярусам (снаружи внутрь)
+  // Внешние -> внутренние
   const layerConfigs = [
-    // внешний ярус
-    { petals: 4, radius: 1.15, width: 0.62, yBase: 0.05, yTip: -0.85, curl: 1.0, light: 0.35 },
-    { petals: 5, radius: 1.05, width: 0.58, yBase: 0.10, yTip: -0.70, curl: 0.85, light: 0.45 },
-    { petals: 5, radius: 0.90, width: 0.52, yBase: 0.18, yTip: -0.55, curl: 0.65, light: 0.55 },
-    { petals: 6, radius: 0.74, width: 0.46, yBase: 0.26, yTip: -0.40, curl: 0.45, light: 0.62 },
-    { petals: 6, radius: 0.56, width: 0.40, yBase: 0.34, yTip: -0.25, curl: 0.28, light: 0.68 },
-    { petals: 5, radius: 0.38, width: 0.34, yBase: 0.42, yTip: -0.12, curl: 0.15, light: 0.72 }
+    { petals: 4, radius: 1.18, width: 0.72, cup: 1.00, yOff: 0.00 },
+    { petals: 5, radius: 1.06, width: 0.68, cup: 0.85, yOff: 0.04 },
+    { petals: 5, radius: 0.92, width: 0.62, cup: 0.70, yOff: 0.08 },
+    { petals: 6, radius: 0.76, width: 0.55, cup: 0.55, yOff: 0.12 },
+    { petals: 6, radius: 0.58, width: 0.48, cup: 0.40, yOff: 0.16 },
+    { petals: 5, radius: 0.40, width: 0.40, cup: 0.25, yOff: 0.20 }
   ];
 
   for (let layer = 0; layer < LAYERS; layer++) {
     const cfg = layerConfigs[layer];
-    const cup = 1 - layer / (LAYERS - 1); // 1 внешний .. 0 внутренний
     const layerPts = [];
 
-    const ptsPerPetal = Math.round(26 + (1 - cup) * 10);
+    const ptsPerPetal = Math.round(28 + (1 - cfg.cup) * 10);
     const vTracks = 4;
 
     for (let p = 0; p < cfg.petals; p++) {
-      const baseAngle = (p / cfg.petals) * Math.PI * 2 + layer * 0.45;
+      const baseAngle = (p / cfg.petals) * Math.PI * 2 + layer * 0.55;
 
       for (let k = 0; k < ptsPerPetal; k++) {
-        const u = k / ptsPerPetal; // 0 основание, 1 кончик лепестка
+        const u = k / ptsPerPetal; // 0 основание, 1 кончик
 
         for (let vt = 0; vt < vTracks; vt++) {
-          const v = (vt / (vTracks - 1)) * 2 - 1; // -1..1 ширина
+          const v = (vt / (vTracks - 1)) * 2 - 1; // -1..1
 
-          // Ширина лепестка: расширяется к кончику, округлая
-          const widthProfile = Math.sin(Math.PI * Math.pow(u, 0.8) * 0.92 + 0.08);
-          const petalHalfWidth = cfg.width * widthProfile * 0.5;
+          // Широкий округлый лепесток с лёгкой выемкой на кончике тюльпана
+          const baseProfile = Math.sin(Math.PI * Math.pow(u, 0.78) * 0.94 + 0.06);
+          const tipNotch = 1 - 0.18 * Math.pow(u, 3); // выемка на кончике
+          const petalHalfWidth = cfg.width * baseProfile * tipNotch * 0.5;
 
           const angle = baseAngle + v * petalHalfWidth;
 
-          // 2D-радиус чаши + отгиб наружу
-          const radial = cfg.radius * (0.35 + 0.65 * u);
-          const curlOut = cfg.curl * Math.pow(u, 1.4) * 0.28 * (1 - Math.abs(v) * 0.4);
-          const r2d = radial + curlOut;
+          // Радиус от центра
+          const r = cfg.radius * (0.32 + 0.68 * u);
 
-          // Псевдо-высота (вид сверху-сбоку): основание ниже, кончик загибается
-          const y2d = cfg.yBase + (cfg.yTip - cfg.yBase) * Math.pow(u, 0.85)
-                      + Math.abs(v) * 0.10 * (1 - u * 0.5);
+          // Строго вид сверху: X = r*cos, Y = r*sin (без псевдо-чаши)
+          const x2d = Math.cos(angle) * r;
+          const y2d = Math.sin(angle) * r;
 
-          // В 2D экран: X = r*cos(angle), Y = r*sin(angle)*0.55 + y2d*... (сплющивание по вертикали для вида чаши)
-          const cx2d = Math.cos(angle) * r2d;
-          const cy2d = Math.sin(angle) * r2d * 0.58 - y2d * 0.48;
-
-          // Гребень и свет
           const ridge = 1 - Math.abs(v);
           const edgeLift = Math.pow(ridge, 1.2);
 
-          // Освещение: спереди-сверху
-          const lightDot = 0.30 + 0.50 * Math.cos(angle - 1.8) * (0.35 + 0.65 * u) + edgeLift * 0.35;
+          // Свет спереди-сверху-слева
+          const lightDot = 0.30 + 0.55 * Math.cos(angle - 2.2) * (0.4 + 0.6 * u) + edgeLift * 0.35;
           const clampedLight = Math.max(0.12, Math.min(0.92, lightDot));
 
-          // Контур: края лепестка и внешний край
-          const isBorder = Math.abs(v) > 0.80 || u > 0.94;
+          // Контур: края лепестка и кончик
+          const isBorder = Math.abs(v) > 0.80 || u > 0.93;
 
           layerPts.push({
-            x: cx2d, y: cy2d,
+            x: x2d, y: y2d,
             lightDot: clampedLight,
             ridge,
-            cup,
+            cup: cfg.cup,
+            yOff: cfg.yOff,
             u,
             v,
-            delay: (1 - cup) * 1.4 + u * 0.35, // внутренние раскрываются раньше
+            delay: (1 - cfg.cup) * 1.3 + u * 0.30, // внутренние раньше
             isBorder,
             phrase: phraseCounter++ % PHRASES.length
           });
@@ -393,18 +394,16 @@
 
     const elapsed = (now - startTime) / 1000;
 
-    // Медленное вращение
     if (!isDragging) targetRot += dt * 1.1;
     rot += (targetRot - rot) * Math.min(1, dt * 10);
 
-    // Раскрытие бутона: 0..1 за 5 сек
-    const bloomProgress = Math.min(1, elapsed / 5.0);
+    const bloomProgress = Math.min(1, elapsed / 4.8);
 
     ctx.clearRect(0, 0, width, height);
 
     const cx = width / 2;
     const cy = height * 0.44;
-    const scale = Math.min(width, height) * 0.23;
+    const scale = Math.min(width, height) * 0.24;
 
     const pulse = 0.85 + 0.15 * Math.sin(elapsed * 1.4);
     const glowIntensity = (0.55 + 0.45 * bloomProgress) * pulse;
@@ -425,15 +424,10 @@
 
     const baseSpriteScale = Math.max(0.55, Math.min(0.90, width / 490));
 
-    // Анимация раскрытия: бутон сжат -> чаша раскрыта
-    // openR: ширина чаши (0.45 -> 1.0)
-    // openY: высота бутона (1.35 -> 0.95)
-    // curl: отгиб лепестков (0.2 -> 1.0)
-    const openR = 0.45 + 0.55 * bloomProgress;
-    const openY = 1.35 - 0.40 * bloomProgress;
-    const curl = 0.20 + 0.80 * bloomProgress;
+    // Анимация бутона: сжатый бутон -> раскрытая чаша (вид сверху)
+    const openR = 0.42 + 0.58 * bloomProgress;
+    const openCurl = 0.35 + 0.65 * bloomProgress;
 
-    // Лепестки рисуются от внешних к внутренним (задние дальше, ближние поверх)
     for (let layer = 0; layer < LAYERS; layer++) {
       const layerPts = layers[layer];
 
@@ -444,13 +438,12 @@
         const lb = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.16) / 0.55));
         if (lb <= 0.01) continue;
 
-        // Применяем анимацию раскрытия
         const px = p.x * openR * scale;
-        const py = (p.y * openY + (1 - bloomProgress) * 0.15) * scale;
+        const py = p.y * openR * scale;
         const rx = px * cosR - py * sinR + cx;
         const ry = px * sinR + py * cosR + cy;
 
-        const sprite = getTintedSprite('B', phraseSprites, p.phrase, 0.02);
+        const sprite = getTintedSprite('B', phraseSprites, p.phrase, 0.02, p.cup);
         const w = sprite.width * baseSpriteScale;
         const h = sprite.height * baseSpriteScale;
 
@@ -465,8 +458,10 @@
         const lb = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.16) / 0.55));
         if (lb <= 0.01) continue;
 
-        const px = p.x * openR * scale;
-        const py = (p.y * openY + (1 - bloomProgress) * 0.15) * scale;
+        // При раскрытии внешние лепестки чуть отгибаются (радиус растёт)
+        const petalOpen = openR * (p.cup < 0.6 ? 1.0 : openCurl);
+        const px = p.x * petalOpen * scale;
+        const py = p.y * petalOpen * scale;
         const rx = px * cosR - py * sinR + cx;
         const ry = px * sinR + py * cosR + cy;
 
@@ -475,17 +470,17 @@
         diffuse += (1 - lb) * 0.10;
         diffuse = Math.min(1, diffuse);
 
-        const sprite = getTintedSprite('P', phraseSprites, p.phrase, diffuse);
+        const sprite = getTintedSprite('P', phraseSprites, p.phrase, diffuse, p.cup);
         const w = sprite.width * baseSpriteScale;
         const h = sprite.height * baseSpriteScale;
 
-        ctx.globalAlpha = lb * (0.30 + diffuse * 0.38); // фантомность
+        ctx.globalAlpha = lb * (0.30 + diffuse * 0.38);
         ctx.drawImage(sprite, rx - w / 2, ry - h / 2, w, h);
       }
     }
 
-    // ====== ТЫЧИНКА (КРУГЛАЯ, ВМЕСТЕ С РАСКРЫТИЕМ) ======
-    const stamenSize = Math.max(12, scale * 0.20);
+    // ====== ТЫЧИНКА (МАЛЕНЬКАЯ КРУГЛАЯ, ПО ЦЕНТРУ) ======
+    const stamenSize = Math.max(10, scale * 0.15);
     const stamenScaleIn = 0.45 + 0.55 * bloomProgress;
     const stamenAlpha = Math.min(1, bloomProgress * 1.15);
     const drawSize = stamenSize * stamenScaleIn;
@@ -494,7 +489,7 @@
     ctx.drawImage(
       stamenCircleSprite,
       cx - drawSize / 2,
-      cy + scale * 0.04 - drawSize / 2,
+      cy - drawSize / 2,
       drawSize,
       drawSize
     );
