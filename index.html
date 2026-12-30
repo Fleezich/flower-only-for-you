@@ -151,33 +151,32 @@
 
   const LIGHT = norm3(-0.38, 0.78, 0.50);
 
-  // ====== ПАЛИТРА ТЮЛЬПАНА (24 ЦВЕТА) ======
-  // От глубокой бордовой щели -> фуксия/малина -> ярко-розовый -> кремово-белая полоса
+  // ====== ПАЛИТРА ТЮЛЬПАНА (насыщенные розово-малиновые + кремовые) ======
   const PALETTE = [
-    [22, 1, 10],     // 0 щель/контур
-    [48, 3, 22],     // 1 глубокий бордо
-    [82, 5, 40],     // 2 тёмная малина
-    [118, 8, 62],    // 3 приглушённая фуксия
-    [154, 12, 88],   // 4 фуксия тень
-    [186, 18, 112],  // 5 насыщенная фуксия
-    [212, 26, 132],  // 6 яркая фуксия
-    [232, 38, 152],  // 7 малиново-розовый
-    [244, 56, 172],  // 8 ярко-розовый
-    [250, 78, 192],  // 9 розовый
-    [253, 102, 208], // 10 тёплый розовый
-    [254, 126, 220], // 11 светло-розовый
-    [254, 150, 228], // 12 нежно-розовый
-    [255, 172, 234], // 13 пастельно-розовый
-    [255, 192, 240], // 14 бледно-розовый
-    [255, 210, 244], // 15 кремово-розовый
-    [255, 226, 247], // 16 светлый кремово-розовый
-    [255, 238, 250], // 17 почти белый розовый
-    [255, 248, 252], // 18 бело-кремовый
-    [240, 225, 235], // 19 мягкий белый
-    [255, 200, 225], // 20 кант бледно-розовый
-    [230, 170, 205], // 21 тень на кремовом
-    [190, 120, 165], // 22 тень канта
-    [135, 55, 105]   // 23 глубокая тень кремового
+    [26, 1, 12],     // 0 глубокая щель
+    [52, 3, 24],     // 1 тёмный бордо
+    [84, 5, 42],     // 2 тёмная малина
+    [112, 8, 58],    // 3 тень малины
+    [136, 10, 74],   // 4 малиновый
+    [160, 12, 90],   // 5 фуксия тень
+    [184, 16, 108],  // 6 фуксия
+    [204, 18, 122],  // 7 насыщенный малина-фуксия
+    [220, 26, 136],  // 8 яркая фуксия
+    [236, 40, 152],  // 9 яркий розово-малиновый
+    [246, 56, 168],  // 10 ярко-розовый
+    [250, 74, 182],  // 11 розовый
+    [252, 92, 194],  // 12 тёплый розовый
+    [253, 112, 206], // 13 светло-розовый
+    [254, 132, 216], // 14 нежно-розовый
+    [254, 152, 224], // 15 пастельно-розовый
+    [255, 174, 232], // 16 бледно-розовый
+    [255, 196, 238], // 17 кремово-розовый
+    [255, 218, 244], // 18 светлый кремово-розовый
+    [255, 236, 248], // 19 бело-кремовый с розовым
+    [252, 242, 248], // 20 мягкий белый (гребень)
+    [230, 185, 210], // 21 тень на кремовом
+    [195, 120, 160], // 22 тень канта
+    [140, 55, 105]   // 23 глубокая тень
   ];
 
   function quantizeColor(r, g, b) {
@@ -209,7 +208,6 @@
     return c;
   });
 
-  // Кэш тонированных спрайтов
   const tintedSprites = [];
   for (let i = 0; i < PHRASES.length; i++) {
     const arr = [];
@@ -229,39 +227,30 @@
     tintedSprites.push(arr);
   }
 
-  // ====== 3D-МОДЕЛЬ МАХРОВОГО ТЮЛЬПАНА (5 ЯРУСОВ ШИРОКИХ ЛЕПЕСТКОВ) ======
+  // ====== 5 ЯРУСОВ ТЮЛЬПАНА ======
   const WHORLS = [
-    // внешний ярус: 5 широких лепестков, малиново-фуксийные, с бледным кантом
-    { count: 5, R: 1.04, yBase: 0.03, yTip: 0.20, widthAngle: 0.86, curl: 0.17, paleEdge: 0.42, paleCenter: 0.82, offset: 0.15 },
-    // 2 ярус
-    { count: 5, R: 0.90, yBase: 0.11, yTip: 0.33, widthAngle: 0.84, curl: 0.11, paleEdge: 0.28, paleCenter: 0.95, offset: 0.78 },
-    // 3 ярус
-    { count: 4, R: 0.74, yBase: 0.21, yTip: 0.45, widthAngle: 0.96, curl: 0.05, paleEdge: 0.18, paleCenter: 1.08, offset: 0.35 },
-    // 4 ярус
-    { count: 4, R: 0.56, yBase: 0.31, yTip: 0.58, widthAngle: 1.00, curl: 0.00, paleEdge: 0.12, paleCenter: 1.18, offset: 0.95 },
-    // внутренний ярус
-    { count: 3, R: 0.38, yBase: 0.41, yTip: 0.68, widthAngle: 1.08, curl: -0.04, paleEdge: 0.08, paleCenter: 1.30, offset: 0.50 }
+    { count: 5, R: 1.04, yBase: 0.03, yTip: 0.20, widthAngle: 0.90, curl: 0.16, paleEdge: 0.40, paleCenter: 0.78, offset: 0.15 },
+    { count: 5, R: 0.90, yBase: 0.11, yTip: 0.33, widthAngle: 0.88, curl: 0.11, paleEdge: 0.28, paleCenter: 0.90, offset: 0.78 },
+    { count: 4, R: 0.75, yBase: 0.21, yTip: 0.45, widthAngle: 1.02, curl: 0.05, paleEdge: 0.18, paleCenter: 1.00, offset: 0.35 },
+    { count: 4, R: 0.58, yBase: 0.31, yTip: 0.58, widthAngle: 1.08, curl: 0.00, paleEdge: 0.12, paleCenter: 1.08, offset: 0.95 },
+    { count: 3, R: 0.40, yBase: 0.41, yTip: 0.68, widthAngle: 1.20, curl: -0.03, paleEdge: 0.08, paleCenter: 1.15, offset: 0.50 }
   ];
 
-  // Оценка 3D-точки лепестка
   function evalPetal(wIdx, petalIdx, t, s) {
     const cfg = WHORLS[wIdx];
-    const wFrac = wIdx / (WHORLS.length - 1); // 0 внешний .. 1 внутренний
-
     const phi0 = (petalIdx / cfg.count) * Math.PI * 2 + cfg.offset + wIdx * 0.42;
 
-    // Округлый кончик лепестка с лёгкой выемкой/волной (как у тюльпана)
-    const tipProfile = 1 - 0.17 * s * s + 0.035 * Math.cos(s * Math.PI * 2.6);
+    // Округлый кончик с лёгкой выемкой/волной
+    const tipProfile = 1 - 0.16 * s * s + 0.03 * Math.cos(s * Math.PI * 2.6);
     const rTip = cfg.R * tipProfile;
-    const rBase = cfg.R * 0.10;
+    const rBase = cfg.R * 0.06;
 
     const r = rBase + (rTip - rBase) * Math.pow(t, 0.82);
 
-    // Ширина лепестка: раскрывается от основания к середине
-    const widthFactor = 0.42 + 0.58 * Math.sin(clamp(t, 0, 1) * Math.PI * 0.66);
+    // Ширина лепестка (внутренние чуть шире по углу, чтобы не было щелей)
+    const widthFactor = 0.50 + 0.52 * Math.sin(clamp(t, 0, 1) * Math.PI * 0.66);
     const angle = phi0 + s * cfg.widthAngle * widthFactor;
 
-    // Высота (Y): чаша + загиб краёв + черепичное перекрытие соседних лепестков
     const imbricate = (petalIdx / cfg.count) * 0.055;
     const cup = 0.085 * (1 - s * s) * t;
     const edgeCurl = -cfg.curl * s * s * Math.pow(t, 1.15);
@@ -270,7 +259,6 @@
 
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
-
     return [x, y, z];
   }
 
@@ -297,64 +285,58 @@
     return [nx, ny, nz];
   }
 
-  // Цвет тюльпана в точке
+  // ====== ЦВЕТ ТЮЛЬПАНА (НАСЫЩЕННЫЙ НА ВСЕХ ЯРУСАХ) ======
   function computeTulipColor(wIdx, t, s, nx, ny, nz, isEdge) {
-    if (isEdge) return [22, 1, 10];
-
     const wFrac = wIdx / (WHORLS.length - 1);
     const cfg = WHORLS[wIdx];
 
     const diff = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-    const rim = Math.pow(1 - Math.abs(ny), 2) * 0.35;
+    const rim = Math.pow(1 - Math.abs(ny), 2) * 0.30;
 
-    // База: снаружи яркая малина/фуксия, внутри светлее и кремовее
-    let r, g, b;
-    if (wFrac < 0.5) {
-      const k = wFrac / 0.5;
-      r = 215 + 35 * k;
-      g = 28 + 55 * k;
-      b = 136 + 54 * k;
+    // База: насыщенная фуксия/малина снаружи -> ярко-розовая внутри (НЕ белая!)
+    let r = 204 + 48 * wFrac;   // 204 -> 252
+    let g = 18 + 74 * wFrac;    // 18 -> 92
+    let b = 122 + 68 * wFrac;   // 122 -> 190
+
+    // Узкая кремово-белая продольная полоса-гребень
+    const stripeWidth = 0.26 - 0.04 * wFrac;
+    const stripe = Math.exp(-Math.pow(s / stripeWidth, 2)) *
+                   (0.55 + 0.45 * Math.sin(clamp(t, 0, 1) * Math.PI * 0.85));
+    const st = clamp(stripe * cfg.paleCenter * 0.72, 0, 0.88);
+    r = r + (255 - r) * st;
+    g = g + (236 - g) * st;
+    b = b + (246 - b) * st;
+
+    // Светлый кант по краям только у внешних лепестков
+    const edgeStripe = smoothstep(0.70, 0.96, Math.abs(s)) * cfg.paleEdge * (1 - 0.35 * wFrac);
+    r = r + (255 - r) * edgeStripe;
+    g = g + (205 - g) * edgeStripe;
+    b = b + (228 - b) * edgeStripe;
+
+    if (isEdge) {
+      // Тёмно-малиновый край (не чёрный)
+      r = 78; g = 5; b = 36;
     } else {
-      const k = (wFrac - 0.5) / 0.5;
-      r = 250 + 5 * k;
-      g = 83 + 95 * k;
-      b = 190 + 48 * k;
+      const borderDark = smoothstep(0.88, 0.995, Math.abs(s)) * 0.45
+                       + smoothstep(0.94, 1.0, t) * 0.35;
+      r *= (1 - borderDark * 0.55);
+      g *= (1 - borderDark * 0.78);
+      b *= (1 - borderDark * 0.60);
     }
 
-    // Кремово-белая продольная полоса по центру лепестка (главная черта фото)
-    const stripeWidth = 0.34 + 0.05 * wFrac;
-    const stripe = Math.exp(-Math.pow(s / stripeWidth, 2)) *
-                   (0.58 + 0.42 * Math.sin(clamp(t, 0, 1) * Math.PI * 0.85));
-    const st = clamp(stripe * cfg.paleCenter, 0, 1.25);
-    r = r + (255 - r) * st;
-    g = g + (242 - g) * st;
-    b = b + (249 - b) * st;
-
-    // Светлый/кремовый кант по краям внешних лепестков (как на фото слева/снизу)
-    const edgeStripe = smoothstep(0.62, 0.95, Math.abs(s)) * cfg.paleEdge;
-    r = r + (255 - r) * edgeStripe;
-    g = g + (212 - g) * edgeStripe;
-    b = b + (233 - b) * edgeStripe;
-
-    // Лёгкая тёмная малиновая окантовка у самой кромки лепестка
-    const borderDark = smoothstep(0.86, 0.99, Math.abs(s)) * 0.55 + smoothstep(0.93, 1.0, t) * 0.45;
-    r *= (1 - borderDark * 0.55);
-    g *= (1 - borderDark * 0.85);
-    b *= (1 - borderDark * 0.62);
-
-    // Затемнение к основанию (глубокая чаша)
-    const baseDark = smoothstep(0.28, 0.0, t) * (0.55 + 0.25 * wFrac);
+    // Лёгкое затемнение только у самого основания — сохраняет цвет
+    const baseDark = smoothstep(0.20, 0.0, t) * (0.25 + 0.15 * wFrac);
     r *= (1 - baseDark * 0.55);
-    g *= (1 - baseDark * 0.80);
-    b *= (1 - baseDark * 0.62);
+    g *= (1 - baseDark * 0.75);
+    b *= (1 - baseDark * 0.60);
 
-    // Освещение + rim
-    const shade = 0.34 + 0.80 * diff + rim;
+    // Освещение
+    const shade = 0.42 + 0.75 * diff + rim;
     r *= shade; g *= shade; b *= shade;
 
     // Блик на гребне
-    const hl = (stripe * 0.65 + edgeStripe * 0.45) * (0.20 + 0.55 * diff) * 30;
-    r += hl; g += hl * 0.90; b += hl * 0.95;
+    const hl = (stripe * 0.55 + edgeStripe * 0.40) * (0.25 + 0.55 * diff) * 26;
+    r += hl; g += hl * 0.85; b += hl * 0.92;
 
     return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)];
   }
@@ -369,18 +351,21 @@
   const gbuf = new Uint8ClampedArray(S * S);
   const bbuf = new Uint8ClampedArray(S * S);
   const abuf = new Uint8ClampedArray(S * S);
+  const petalBuf = new Int16Array(S * S);
+  const edgeBuf = new Uint8Array(S * S);
 
   const whorlCanvases = [];
 
   function buildWhorl(wIdx) {
     zbuf.fill(-1e9);
     abuf.fill(0);
+    petalBuf.fill(-1);
+    edgeBuf.fill(0);
     rbuf.fill(0); gbuf.fill(0); bbuf.fill(0);
 
     const cfg = WHORLS[wIdx];
-
-    const NU = 44;
-    const NS = 32;
+    const NU = 46;
+    const NS = 34;
 
     for (let p = 0; p < cfg.count; p++) {
       for (let it = 0; it <= NU; it++) {
@@ -395,13 +380,12 @@
           const py = Math.round(CY + z * SCALE_PX);
           if (px < 0 || px >= S || py < 0 || py >= S) continue;
 
-          // Контур лепестка: только края самого лепестка и кончик/основание
-          const isEdge = (Math.abs(s) > 0.955) || (t > 0.965) || (t < 0.035);
-          const zOrder = y + (isEdge ? 0.012 : 0); // контур чуть поверх своего лепестка
+          // Тонкий контур: только самая кромка лепестка
+          const isEdge = (Math.abs(s) > 0.965) || (t > 0.975) || (t < 0.025);
+          const zOrder = y + (isEdge ? 0.010 : 0);
 
           const col = computeTulipColor(wIdx, t, s, nx, ny, nz, isEdge);
 
-          // Заливка 2x2 для плотности
           for (let oy = 0; oy <= 1; oy++) {
             const qy = py + oy;
             if (qy < 0 || qy >= S) continue;
@@ -415,6 +399,8 @@
                 gbuf[idx] = col[1];
                 bbuf[idx] = col[2];
                 abuf[idx] = 255;
+                petalBuf[idx] = p;
+                edgeBuf[idx] = isEdge ? 1 : 0;
               }
             }
           }
@@ -422,7 +408,7 @@
       }
     }
 
-    // Канвас силуэта яруса
+    // Маска силуэта
     const mask = document.createElement('canvas');
     mask.width = S; mask.height = S;
     const mctx = mask.getContext('2d');
@@ -437,18 +423,17 @@
     }
     mctx.putImageData(mImg, 0, 0);
 
-    // Канвас результата
     const out = document.createElement('canvas');
     out.width = S; out.height = S;
     const octx = out.getContext('2d');
 
-    // Плотные перекрывающиеся строки из слов
-    const ROW_STEP = 3.4; // меньше высоты шрифта -> нет горизонтальных щелей
+    // Плотные строки из слов
+    const ROW_STEP = 3.3;
     let phraseIdx = wIdx * 7 + 2;
 
     for (let y = 0; y < S; y += ROW_STEP) {
       const ry = Math.floor(y + (Math.random() - 0.5) * 1.1);
-      let x = -(Math.random() * 8); // сдвиг строки, чтобы не было вертикальных столбцов
+      let x = -(Math.random() * 8);
 
       while (x < S) {
         const pIndex = phraseIdx % PHRASES.length;
@@ -462,7 +447,6 @@
         if (midX >= 0 && midX < S) {
           const idx = midY * S + midX;
           if (abuf[idx] > 0) {
-            // Усредняем цвет под словом (5 точек вдоль слова)
             let sr = 0, sg = 0, sb = 0, cnt = 0;
             for (let k = 0; k < 5; k++) {
               const sx = clamp(Math.round(x + (w * (k + 0.5)) / 5), 0, S - 1);
@@ -484,12 +468,12 @@
       }
     }
 
-    // Обрезаем строго по силуэту лепестков этого яруса
+    // Обрезка по силуэту
     octx.globalCompositeOperation = 'destination-in';
     octx.drawImage(mask, 0, 0);
     octx.globalCompositeOperation = 'source-over';
 
-    // Прорисовываем тонкие тёмные контуры по границам лепестков (поверх слов)
+    // Тонкий точный контур: 1px по границам лепестков/краю
     const contourCanvas = document.createElement('canvas');
     contourCanvas.width = S; contourCanvas.height = S;
     const cctx = contourCanvas.getContext('2d');
@@ -501,29 +485,28 @@
         const idx = y * S + x;
         if (abuf[idx] === 0) continue;
 
-        // Очень тёмные точки в буфере (края лепестков / щели)
-        const isDark = (rbuf[idx] < 52 && gbuf[idx] < 12 && bbuf[idx] < 30);
-        if (isDark) {
-          cData[idx * 4] = 16;
-          cData[idx * 4 + 1] = 1;
-          cData[idx * 4 + 2] = 8;
-          cData[idx * 4 + 3] = 225;
-          continue;
+        const pHere = petalBuf[idx];
+        let isBoundary = false;
+
+        // Внешний силуэт или граница между лепестками
+        const neigh = [idx + 1, idx - 1, idx + S, idx - S];
+        for (let n = 0; n < 4; n++) {
+          const ni = neigh[n];
+          if (abuf[ni] === 0) { isBoundary = true; break; }
+          if (petalBuf[ni] !== pHere) { isBoundary = true; break; }
         }
 
-        // Резкий перепад глубины/цвета -> тонкая тёмная линия перекрытия
-        const idxR = idx + 1;
-        const idxD = idx + S;
-        const dzR = Math.abs(zbuf[idx] - zbuf[idxR]);
-        const dzD = Math.abs(zbuf[idx] - zbuf[idxD]);
-        if ((abuf[idxR] === 0 || abuf[idxD] === 0 || dzR > 0.05 || dzD > 0.05)) {
-          const dr = Math.abs(rbuf[idx] - rbuf[idxR]) + Math.abs(rbuf[idx] - rbuf[idxD]);
-          if (dr > 90 || dzR > 0.05 || dzD > 0.05) {
-            cData[idx * 4] = 20;
-            cData[idx * 4 + 1] = 1;
-            cData[idx * 4 + 2] = 10;
-            cData[idx * 4 + 3] = 165;
-          }
+        if (isBoundary) {
+          cData[idx * 4] = 32;
+          cData[idx * 4 + 1] = 2;
+          cData[idx * 4 + 2] = 16;
+          cData[idx * 4 + 3] = 195;
+        } else if (edgeBuf[idx] === 1) {
+          // Тонкая тёмно-малиновая кромка кончика/края
+          cData[idx * 4] = 72;
+          cData[idx * 4 + 1] = 5;
+          cData[idx * 4 + 2] = 34;
+          cData[idx * 4 + 3] = 130;
         }
       }
     }
@@ -537,7 +520,7 @@
     whorlCanvases.push(buildWhorl(w));
   }
 
-  // ====== МАЛЕНЬКАЯ ЗОЛОТИСТАЯ ТЫЧИНКА (КАК НА РЕФЕРЕНСЕ) ======
+  // ====== ТЫЧИНКА ======
   function makeStamenSprite() {
     const c = document.createElement('canvas');
     const S2 = 64;
@@ -555,7 +538,6 @@
     tctx.arc(cx, cy, 22, 0, Math.PI * 2);
     tctx.fill();
 
-    // Мелкие тычиночные точки
     tctx.font = '700 5px sans-serif';
     tctx.textAlign = 'center';
     tctx.textBaseline = 'middle';
@@ -569,7 +551,7 @@
   }
   const stamenSprite = makeStamenSprite();
 
-  // ====== МЯГКОЕ СВЕЧЕНИЕ ОТ ЦВЕТКА ======
+  // ====== СВЕЧЕНИЕ ======
   const glowCanvas = document.createElement('canvas');
   glowCanvas.width = 96; glowCanvas.height = 96;
   (function buildGlow() {
@@ -640,7 +622,6 @@
     lastT = now;
     const elapsed = (now - startTime) / 1000;
 
-    // Медленное вращение (×1.15)
     if (!isDragging) targetRot += dt * 1.15;
     rot += (targetRot - rot) * Math.min(1, dt * 10);
 
@@ -652,12 +633,10 @@
     const cy = height * 0.44;
     const flowerSize = Math.min(width, height) * 0.72;
 
-    // Свечение на фоне
     const pulse = 0.85 + 0.15 * Math.sin(elapsed * 1.4);
     const glowIntensity = (0.55 + 0.45 * bloom) * pulse;
     document.getElementById('bgGlow').style.opacity = glowIntensity.toFixed(3);
 
-    // Летящие лепестки
     for (const p of flyingPetals) {
       p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
       if (p.y < -30) { p.y = height + 30; p.x = Math.random() * width; }
@@ -666,7 +645,6 @@
       drawPetal(p);
     }
 
-    // Мягкий световой ореол от цветка
     const glowSize = flowerSize * 1.45;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -674,20 +652,17 @@
     ctx.drawImage(glowCanvas, cx - glowSize / 2, cy - glowSize / 2, glowSize, glowSize);
     ctx.restore();
 
-    // Рисуем ярусы тюльпана (снаружи внутрь)
     ctx.save();
     ctx.translate(cx, cy);
 
     for (let w = 0; w < WHORLS.length; w++) {
       const wFrac = w / (WHORLS.length - 1);
 
-      // Раскрытие: внешние лепестки раскрываются чуть позже, внутренние раньше
       const delay = (1 - wFrac) * 0.16;
       const lb = clamp((bloom - delay) / 0.74, 0, 1);
       if (lb <= 0.005) continue;
       const ease = 1 - Math.pow(1 - lb, 3);
 
-      // Бутон сжат и закручен -> раскрытая чаша
       const layerScale = 0.30 + 0.70 * ease;
       const swirl = (1 - ease) * (w % 2 === 0 ? 0.42 : -0.42) * (0.45 + 0.55 * wFrac);
       const layerRot = rot * (0.90 + 0.10 * (1 - wFrac)) + swirl;
@@ -695,16 +670,16 @@
       ctx.save();
       ctx.rotate(layerRot);
       ctx.scale(layerScale, layerScale);
-      ctx.globalAlpha = Math.min(1, 0.42 + ease * 0.75); // лёгкая фантомность как на референсе
+      // Насыщенность/цвет сохраняем, прозрачность чуть фантомная
+      ctx.globalAlpha = Math.min(1, 0.60 + ease * 0.45);
 
       ctx.drawImage(whorlCanvases[w], -flowerSize / 2, -flowerSize / 2, flowerSize, flowerSize);
       ctx.restore();
     }
 
-    // Маленькая круглая тычинка в центре (появляется с раскрытием)
     if (bloom > 0.35) {
       const stBloom = clamp((bloom - 0.35) / 0.65, 0, 1);
-      const stSize = (0.35 + 0.65 * stBloom) * (flowerSize * 0.085);
+      const stSize = (0.35 + 0.65 * stBloom) * (flowerSize * 0.08);
       ctx.save();
       ctx.rotate(rot * 0.5);
       ctx.globalAlpha = stBloom * 0.95;
