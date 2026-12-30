@@ -258,7 +258,6 @@
     const ny0 = 0.50 + edgeLift * 0.80;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Почти без шума — плотная укладка без рядов
     const j = 0.003;
     const px = x + (Math.random() - 0.5) * j;
     const py = y + (Math.random() - 0.5) * j;
@@ -267,13 +266,17 @@
     const delay = cup * 1.9 + Math.random() * 0.18;
     const coreDark = 0.36 + 0.64 * Math.pow(cup, 0.7);
 
+    // Случайный поворот спрайта — убирает ряды и полосы
+    const rot = (Math.random() - 0.5) * 0.9;
+
     points.push({
       x: px, y: py, z: pz,
       nx: nx0 / nl, ny: ny0 / nl, nz: nz0 / nl,
       delay,
       phrase: i % PHRASES.length,
       coreDark,
-      layer
+      layer,
+      rot
     });
   }
 
@@ -289,7 +292,8 @@
       y: h,
       z: Math.sin(a) * rad,
       delay: 0.30 + Math.random() * 0.25,
-      phrase: i % PHRASES.length
+      phrase: i % PHRASES.length,
+      rot: (Math.random() - 0.5) * 1.0
     });
   }
 
@@ -342,7 +346,6 @@
 
     ctx.clearRect(0, 0, width, height);
 
-    // Пылинки оставляем с лёгким свечением
     ctx.globalCompositeOperation = 'lighter';
     for (const d of dust) {
       d.x += d.vx; d.y += d.vy;
@@ -401,6 +404,7 @@
         sx, sy, depth: -y,
         diffuse, alpha: localBloom,
         phrase: p.phrase,
+        rot: p.rot,
         isStamen: false
       });
     }
@@ -431,13 +435,13 @@
         diffuse: 0.95 + 0.05 * Math.random(),
         alpha: localBloom,
         phrase: s.phrase,
+        rot: s.rot,
         isStamen: true
       });
     }
 
     projected.sort((a, b) => a.depth - b.depth);
 
-    // Меняем на source-over: без пересветов и полос
     ctx.globalCompositeOperation = 'source-over';
 
     const baseSpriteScale = Math.max(0.52, Math.min(0.95, width / 480));
@@ -450,7 +454,12 @@
         const w = sprite.width * baseSpriteScale * 1.05;
         const h = sprite.height * baseSpriteScale * 1.05;
         ctx.globalAlpha = item.alpha * 0.98;
-        ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
+
+        ctx.save();
+        ctx.translate(item.sx, item.sy);
+        ctx.rotate(item.rot);
+        ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+        ctx.restore();
         continue;
       }
 
@@ -458,7 +467,12 @@
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
       ctx.globalAlpha = item.alpha * (0.55 + item.diffuse * 0.45);
-      ctx.drawImage(sprite, item.sx - w / 2, item.sy - h / 2, w, h);
+
+      ctx.save();
+      ctx.translate(item.sx, item.sy);
+      ctx.rotate(item.rot);
+      ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+      ctx.restore();
     }
 
     ctx.globalAlpha = 1;
