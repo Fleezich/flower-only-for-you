@@ -113,7 +113,6 @@
   const phraseSprites = PHRASES.map(makePhraseSprite);
   const tintedCache = new Map();
 
-  // Улучшенная палитра: тёмный бордо → насыщенный красный → алый → нежно-розовый → почти белый
   function getTintedSprite(phraseIdx, brightness, layerShift) {
     const level = Math.round(brightness * 19);
     const key = phraseIdx + '_' + level + '_' + layerShift;
@@ -126,30 +125,25 @@
     const tctx = c.getContext('2d');
 
     const b = level / 19;
-    // Базовые каналы
     let r, g, bl;
 
     if (b < 0.35) {
-      // Тёмный бордо → насыщенный красный
       const t = b / 0.35;
       r = 70 + 130 * t;
       g = 5 + 15 * t;
       bl = 15 + 20 * t;
     } else if (b < 0.70) {
-      // Насыщенный красный → алый
       const t = (b - 0.35) / 0.35;
       r = 200 + 35 * t;
       g = 20 + 45 * t;
       bl = 35 + 35 * t;
     } else {
-      // Алый → нежно-розовый → почти белый
       const t = (b - 0.70) / 0.30;
       r = 235 + 20 * t;
       g = 65 + 150 * t;
       bl = 70 + 140 * t;
     }
 
-    // Цветовое смещение по слоям: внутренние чуть холоднее/темнее, внешние — теплее
     const shift = (layerShift - 3) * 0.04;
     r = Math.min(255, r * (1 + shift));
     g = Math.min(255, g * (0.9 + shift * 0.6));
@@ -165,10 +159,10 @@
   }
 
   // ====== ГЕНЕРАЦИЯ РОЗЫ (ВИД СВЕРХУ) ======
+  // X, Z — плоскость "лица" розы, Y — высота лепестков (глубина от камеры)
   const POINTS_COUNT = 5600;
   const points = [];
-
-  const LAYERS = 9; // больше ярусов — детальнее лепестки
+  const LAYERS = 9;
 
   for (let i = 0; i < POINTS_COUNT; i++) {
     const u = i / POINTS_COUNT;
@@ -177,28 +171,24 @@
     const layer = Math.min(LAYERS - 1, Math.floor(layerF));
     const inLayer = layerF - layer;
 
-    // Радиус яруса
     const layerR = 0.13 + (layer / (LAYERS - 1)) * 1.12;
 
-    // Спиральная закрутка + лепестковая волна (вид сверху)
     const angle = i * 0.33 + layer * 2.05;
 
-    // Форма лепестка: 5 лепестковых волн на ярус
     const petalPhase = (angle * 2.6 + layer * 0.7) % (Math.PI * 2);
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
     const edgeLift = Math.pow(petalCurl, 1.8);
 
-    // Радиус с изгибом лепестка
     const r = layerR * (0.74 + 0.38 * edgeLift) * (0.86 + 0.14 * inLayer);
 
-    // Высота: центр приподнят, края опускаются; лепестки имеют гребни
     const cup = Math.pow(layer / (LAYERS - 1), 1.3);
+    // Высота: центр выше (ближе к камере), края ниже
     const y = (0.55 - cup * 0.95) + edgeLift * 0.22 * (0.3 + cup) - inLayer * 0.07;
 
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
 
-    // Нормаль: наружу + вверх (для света сверху)
+    // Нормаль для света: в плоскости XZ + вверх по Y
     const nx0 = Math.cos(angle) * 0.9;
     const nz0 = Math.sin(angle) * 0.9;
     const ny0 = 0.55 + edgeLift * 0.65;
@@ -210,8 +200,6 @@
     const pz = z + (Math.random() - 0.5) * j;
 
     const delay = cup * 1.8 + Math.random() * 0.22;
-
-    // Тёмная серединка, яркие края
     const coreDark = 1 - 0.55 * (1 - cup);
 
     points.push({
@@ -224,17 +212,17 @@
     });
   }
 
-  // ====== СВЕТ (сверху-сбоку, как на референсе) ======
-  const light = normalize([-0.40, -0.82, 0.42]);
+  // ====== СВЕТ ======
+  const light = normalize([-0.40, 0.82, 0.42]);
   function normalize(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
   }
 
   // ====== УПРАВЛЕНИЕ ======
-  let rotY = 0;
+  let rotY = 0;       // вращение вокруг вертикальной оси (Y)
   let targetRotY = 0;
-  let rotX = -0.10; // почти строго сверху
+  let tilt = 0.0;     // лёгкий наклон камеры (0 = строго сверху)
   let isDragging = false;
   let lastX = 0, lastY = 0;
   const startTime = performance.now();
@@ -248,7 +236,7 @@
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     targetRotY += dx * 0.01;
-    rotX = Math.max(-0.65, Math.min(0.20, rotX + dy * 0.004));
+    tilt = Math.max(-0.35, Math.min(0.35, tilt + dy * 0.004));
     lastX = e.clientX; lastY = e.clientY;
   });
   window.addEventListener('pointerup', () => isDragging = false);
@@ -262,9 +250,9 @@
     vy: -0.00007 - Math.random() * 0.00010
   }));
 
-  // ====== РЕНДЕР ======
+  // ====== РЕНДЕР (КАМЕРА СВЕРХУ ВДОЛЬ ОСИ Y) ======
   const FOV = 650;
-  const CAMERA_Z = 3.6;
+  const CAMERA_HEIGHT = 3.8; // камера над розой
 
   function render(now) {
     const elapsed = (now - startTime) / 1000;
@@ -294,7 +282,7 @@
     const scale = Math.min(width, height) * 0.34;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+    const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
 
     const projected = [];
 
@@ -304,7 +292,7 @@
       const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.24) / 0.58));
       const ease = 1 - Math.pow(1 - localBloom, 3);
 
-      // Бутон (плотно сжат) → раскрытая роза (вид сверху)
+      // Бутон → раскрытая роза
       const openScale = 0.12 + 0.88 * ease;
       const unfold = 0.45 + 0.55 * ease;
 
@@ -312,26 +300,29 @@
       let y = p.y * (0.40 + 0.60 * ease);
       let z = p.z * openScale * unfold;
 
-      // Y-вращение
+      // Вращение вокруг вертикальной оси Y
       let x1 = x * cosY - z * sinY;
       let z1 = x * sinY + z * cosY;
 
-      // X-вращение
-      let y1 = y * cosX - z1 * sinX;
-      let z2 = y * sinX + z1 * cosX;
+      // Лёгкий наклон камеры (tilt) вокруг X — по умолчанию 0, т.е. строго сверху
+      let y1 = y * cosT - z1 * sinT;
+      let z2 = y * sinT + z1 * cosT;
 
-      const camDist = CAMERA_Z - z2 * 0.55;
+      // Камера смотрит сверху вниз вдоль -Y:
+      // глубина = расстояние от камеры по Y
+      const camDist = CAMERA_HEIGHT - y1;
       if (camDist <= 0.2) continue;
       const persp = FOV / (camDist * 180);
 
+      // На экран проецируем X и Z
       const sx = cx + x1 * scale * persp * 1.4;
-      const sy = cy + y1 * scale * persp * 1.4;
+      const sy = cy + z2 * scale * persp * 1.4;
 
-      // Нормаль
+      // Нормаль: поворот вокруг Y, затем вокруг X
       let nx1 = p.nx * cosY - p.nz * sinY;
       let nz1 = p.nx * sinY + p.nz * cosY;
-      let ny1 = p.ny * cosX - nz1 * sinX;
-      let nz2 = p.ny * sinX + nz1 * cosX;
+      let ny1 = p.ny * cosT - nz1 * sinT;
+      let nz2 = p.ny * sinT + nz1 * cosT;
 
       const dot = Math.max(0, nx1 * light[0] + ny1 * light[1] + nz2 * light[2]);
       let diffuse = (0.12 + dot * 1.05) * p.coreDark;
@@ -340,14 +331,15 @@
 
       if (localBloom <= 0.01) continue;
 
+      // Сортировка по глубине: ближе к камере = больше y1
       projected.push({
-        sx, sy, z: z2, diffuse, alpha: localBloom,
+        sx, sy, depth: -y1, diffuse, alpha: localBloom,
         phrase: p.phrase,
         layer: p.layer
       });
     }
 
-    projected.sort((a, b) => a.z - b.z);
+    projected.sort((a, b) => a.depth - b.depth);
 
     ctx.globalCompositeOperation = 'lighter';
 
