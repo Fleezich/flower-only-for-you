@@ -93,7 +93,7 @@
   const phraseSprites = PHRASES.map(makePhraseSprite);
   const tintedCache = new Map();
 
-  // Палитра под референс: тёмный бордо → насыщенный красный → алый → бледно-розовый
+  // Палитра под референс: бордо → красный → алый → нежно-розовый → почти белый
   function getTintedSprite(phraseIdx, brightness, layerShift) {
     const level = Math.round(brightness * 21);
     const key = phraseIdx + '_' + level + '_' + layerShift;
@@ -144,9 +144,8 @@
     return c;
   }
 
-  // ====== ГЕНЕРАЦИЯ ОБЪЁМНОГО БУТОНА РОЗЫ ======
-  // Ось Y — вертикальная ось цветка (бутон смотрит вверх).
-  // Камера смотрит под углом, поэтому видно чашу лепестков и глубину.
+  // ====== ГЕНЕРАЦИЯ РОЗОВОГО ЦВЕТКА (ПИОН / КОСМЕЯ), ВИД СВЕРХУ ======
+  // Ось Y — высота цветка (глубина от камеры). X, Z — плоскость "лица".
   const POINTS_COUNT = 6800;
   const points = [];
   const LAYERS = 10;
@@ -154,51 +153,45 @@
   for (let i = 0; i < POINTS_COUNT; i++) {
     const u = i / POINTS_COUNT;
 
-    // Распределение от центра к краям (степень <1 сгущает точки в центре)
     const layerF = Math.pow(u, 0.62) * LAYERS;
     const layer = Math.min(LAYERS - 1, Math.floor(layerF));
     const inLayer = layerF - layer;
-    const cup = layer / (LAYERS - 1); // 0 в центре, 1 на внешнем крае
+    const cup = layer / (LAYERS - 1);
 
-    // Спиральная закрутка: каждый слой смещён по углу
-    const angle = i * 0.31 + layer * 2.1;
+    // Угол с закруткой по слоям (спираль пиона)
+    const angle = i * 0.29 + layer * 2.15;
 
-    // Крупные лепестки: 5 волн на оборот (как у настоящей розы)
-    const petalPhase = angle * 5.0 + layer * 0.9;
+    // Крупные округлые лепестки: 6 волн на оборот, с мягкой выемкой
+    const petalPhase = angle * 6.0 + layer * 0.7;
     const petalCurl = Math.sin(petalPhase) * 0.5 + 0.5;
-    const edgeLift = Math.pow(petalCurl, 1.5);
+    const edgeLift = Math.pow(petalCurl, 1.25);
 
-    // Радиус чаши: маленький в центре, широкий на краях
-    const baseR = 0.10 + Math.pow(cup, 0.85) * 1.12;
-    // Лепестки расходятся и загибаются наружу
-    const r = baseR * (0.72 + 0.40 * edgeLift) * (0.90 + 0.10 * inLayer);
+    // Радиус чаши
+    const baseR = 0.10 + Math.pow(cup, 0.82) * 1.15;
+    const r = baseR * (0.74 + 0.38 * edgeLift) * (0.90 + 0.10 * inLayer);
 
-    // Высота бутона: центр высокий, края опускаются, края лепестков приподняты
-    const cupDepth = Math.pow(cup, 1.35);
-    let y = 0.55 - cupDepth * 1.05;          // чаша вниз
-    y += edgeLift * 0.26 * (0.25 + cup);     // гребни лепестков вверх
-    y -= inLayer * 0.08;                     // лёгкая вогнутость к краю
+    // Высота: центр выше, края опускаются; лепестки приподняты по гребню
+    const cupDepth = Math.pow(cup, 1.3);
+    let y = 0.58 - cupDepth * 1.05;
+    y += edgeLift * 0.24 * (0.25 + cup);
+    y -= inLayer * 0.07;
 
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
 
-    // Нормаль: наружу от оси + вверх по гребню
+    // Нормаль: наружу + вверх
     const nx0 = Math.cos(angle) * (0.55 + 0.45 * cup);
     const nz0 = Math.sin(angle) * (0.55 + 0.45 * cup);
-    const ny0 = 0.45 + edgeLift * 0.85;
+    const ny0 = 0.50 + edgeLift * 0.80;
     const nl = Math.hypot(nx0, ny0, nz0) || 1;
 
-    // Текстовый шум
     const j = 0.018;
     const px = x + (Math.random() - 0.5) * j;
     const py = y + (Math.random() - 0.5) * j;
     const pz = z + (Math.random() - 0.5) * j;
 
-    // Раскрытие: центр раньше, края позже
     const delay = cup * 1.9 + Math.random() * 0.20;
-
-    // Тёмная сердцевина, яркие внешние гребни
-    const coreDark = 0.35 + 0.65 * Math.pow(cup, 0.7);
+    const coreDark = 0.38 + 0.62 * Math.pow(cup, 0.7);
 
     points.push({
       x: px, y: py, z: pz,
@@ -210,8 +203,46 @@
     });
   }
 
+  // ====== ЖЁЛТАЯ ТЫЧИНКА В ЦЕНТРЕ ======
+  const STAMEN_COUNT = 420;
+  const stamens = [];
+  for (let i = 0; i < STAMEN_COUNT; i++) {
+    // Кольца тычинок вокруг центра
+    const ring = Math.pow(Math.random(), 0.7); // 0..1
+    const a = Math.random() * Math.PI * 2;
+    const rad = 0.03 + ring * 0.26;
+    // Высота: тычинки торчат вверх из сердцевины
+    const h = 0.52 + (1 - ring) * 0.28 + Math.random() * 0.08;
+    // Наклон наружу
+    const tilt = ring * 0.35;
+
+    stamens.push({
+      x: Math.cos(a) * rad,
+      y: h,
+      z: Math.sin(a) * rad,
+      nx: Math.cos(a) * tilt,
+      ny: 1,
+      nz: Math.sin(a) * tilt,
+      delay: 0.35 + Math.random() * 0.25
+    });
+  }
+
+  // Спрайт для тычинки (жёлтая точка-пыльник)
+  const stamenCanvas = document.createElement('canvas');
+  stamenCanvas.width = 8;
+  stamenCanvas.height = 8;
+  {
+    const sctx = stamenCanvas.getContext('2d');
+    const grad = sctx.createRadialGradient(4, 4, 0, 4, 4, 4);
+    grad.addColorStop(0, 'rgba(255, 250, 180, 1)');
+    grad.addColorStop(0.5, 'rgba(255, 210, 60, 0.95)');
+    grad.addColorStop(1, 'rgba(255, 170, 20, 0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 8, 8);
+  }
+
   // ====== СВЕТ ======
-  const light = normalize([-0.45, 0.70, 0.55]);
+  const light = normalize([-0.45, 0.78, 0.45]);
   function normalize(v) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
@@ -220,8 +251,6 @@
   // ====== УПРАВЛЕНИЕ ======
   let rotY = 0;
   let targetRotY = 0;
-  // Камера смотрит на бутон под углом: pitch — наклон взгляда
-  let pitch = -0.62; // ~35° от горизонтали вниз
   let isDragging = false;
   let lastX = 0, lastY = 0;
   const startTime = performance.now();
@@ -233,9 +262,7 @@
   window.addEventListener('pointermove', e => {
     if (!isDragging) return;
     const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
     targetRotY += dx * 0.01;
-    pitch = Math.max(-1.25, Math.min(-0.18, pitch + dy * 0.005));
     lastX = e.clientX; lastY = e.clientY;
   });
   window.addEventListener('pointerup', () => isDragging = false);
@@ -249,9 +276,9 @@
     vy: -0.00007 - Math.random() * 0.00010
   }));
 
-  // ====== РЕНДЕР ======
+  // ====== РЕНДЕР (КАМЕРА СТРОГО СВЕРХУ ВДОЛЬ -Y) ======
   const FOV = 620;
-  const CAMERA_DIST = 4.2;
+  const CAMERA_HEIGHT = 4.0; // камера над цветком
 
   function render(now) {
     const elapsed = (now - startTime) / 1000;
@@ -259,7 +286,6 @@
     if (!isDragging) targetRotY += 0.0042;
     rotY += (targetRotY - rotY) * 0.08;
 
-    // Раскрытие бутона: 0 → 1 за ~4.6 сек
     const bloomProgress = Math.min(1, elapsed / 4.6);
 
     ctx.clearRect(0, 0, width, height);
@@ -279,52 +305,45 @@
 
     const cx = width / 2;
     const cy = height / 2 + height * 0.02;
-    const scale = Math.min(width, height) * 0.30;
+    const scale = Math.min(width, height) * 0.31;
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
 
     const projected = [];
 
+    // --- Лепестки ---
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
 
       const localBloom = Math.max(0, Math.min(1, (bloomProgress - p.delay * 0.22) / 0.55));
       const ease = 1 - Math.pow(1 - localBloom, 3);
 
-      // Бутон: в начале лепестки сжаты и приподняты, потом раскрываются
-      const openR = 0.30 + 0.70 * ease;     // радиус чаши
-      const openY = 0.55 + 0.45 * ease;     // высота бутона
-      const curlOut = 0.55 + 0.45 * ease;   // загиб наружу
+      // Бутон (сжат) → раскрытая чаша
+      const openR = 0.28 + 0.72 * ease;
+      const openY = 0.60 + 0.40 * ease;
+      const curlOut = 0.50 + 0.50 * ease;
 
       let x = p.x * openR;
       let y = p.y * openY;
       let z = p.z * openR * curlOut;
 
-      // Вращение цветка вокруг вертикальной оси Y
+      // Вращение вокруг вертикальной оси Y
       let x1 = x * cosY - z * sinY;
       let z1 = x * sinY + z * cosY;
 
-      // Камера: наклон (pitch) — поворот сцены вокруг X
-      let y2 = y * cosP - z1 * sinP;
-      let z2 = y * sinP + z1 * cosP;
-
-      // Камера стоит на расстоянии CAMERA_DIST по +Z и смотрит в -Z
-      const camDist = CAMERA_DIST - z2;
+      // Камера сверху: глубина по Y, на экран — X и Z
+      const camDist = CAMERA_HEIGHT - y;
       if (camDist <= 0.2) continue;
       const persp = FOV / (camDist * 180);
 
       const sx = cx + x1 * scale * persp * 1.35;
-      const sy = cy - y2 * scale * persp * 1.35;
+      const sy = cy + z1 * scale * persp * 1.35;
 
-      // Нормаль
+      // Нормаль (поворот вокруг Y)
       let nx1 = p.nx * cosY - p.nz * sinY;
       let nz1 = p.nx * sinY + p.nz * cosY;
-      let ny2 = p.ny * cosP - nz1 * sinP;
-      let nz2 = p.ny * sinP + nz1 * cosP;
 
-      const dot = Math.max(0, nx1 * light[0] + ny2 * light[1] + nz2 * light[2]);
-      // Diffuse + лёгкий ambient + затемнение сердцевины
+      const dot = Math.max(0, nx1 * light[0] + p.ny * light[1] + nz1 * light[2]);
       let diffuse = (0.10 + dot * 1.10) * p.coreDark;
       diffuse += (1 - localBloom) * 0.14;
       diffuse = Math.min(1, diffuse);
@@ -332,13 +351,45 @@
       if (localBloom <= 0.01) continue;
 
       projected.push({
-        sx, sy, depth: z2, diffuse, alpha: localBloom,
+        sx, sy, depth: -y, // ближе к камере = больше y
+        diffuse, alpha: localBloom,
         phrase: p.phrase,
-        layer: p.layer
+        layer: p.layer,
+        isStamen: false
       });
     }
 
-    // Дальние сначала
+    // --- Тычинки ---
+    for (let i = 0; i < stamens.length; i++) {
+      const s = stamens[i];
+      const localBloom = Math.max(0, Math.min(1, (bloomProgress - s.delay) / 0.5));
+      if (localBloom <= 0.01) continue;
+      const ease = 1 - Math.pow(1 - localBloom, 3);
+
+      // Тычинки выдвигаются вверх при раскрытии
+      const y = s.y * (0.55 + 0.45 * ease);
+      const x = s.x * (0.4 + 0.6 * ease);
+      const z = s.z * (0.4 + 0.6 * ease);
+
+      let x1 = x * cosY - z * sinY;
+      let z1 = x * sinY + z * cosY;
+
+      const camDist = CAMERA_HEIGHT - y;
+      if (camDist <= 0.2) continue;
+      const persp = FOV / (camDist * 180);
+
+      const sx = cx + x1 * scale * persp * 1.35;
+      const sy = cy + z1 * scale * persp * 1.35;
+
+      projected.push({
+        sx, sy, depth: -y,
+        diffuse: 1.0, alpha: localBloom,
+        phrase: -1,
+        layer: 0,
+        isStamen: true
+      });
+    }
+
     projected.sort((a, b) => a.depth - b.depth);
 
     ctx.globalCompositeOperation = 'lighter';
@@ -347,6 +398,15 @@
 
     for (let i = 0; i < projected.length; i++) {
       const item = projected[i];
+
+      if (item.isStamen) {
+        // Жёлтая тычинка
+        const sz = 7 * baseSpriteScale * 1.4;
+        ctx.globalAlpha = item.alpha * 0.95;
+        ctx.drawImage(stamenCanvas, item.sx - sz / 2, item.sy - sz / 2, sz, sz);
+        continue;
+      }
+
       const sprite = getTintedSprite(item.phrase, item.diffuse, item.layer);
       const w = sprite.width * baseSpriteScale;
       const h = sprite.height * baseSpriteScale;
