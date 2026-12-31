@@ -15,9 +15,9 @@
     }
     #bgGlow {
       position: absolute; inset: -15%;
-      background: radial-gradient(circle at 50% 44%,
-        rgba(195, 30, 88, 0.42) 0%,
-        rgba(115, 14, 52, 0.24) 34%,
+      background: radial-gradient(circle at 50% 42%,
+        rgba(195, 30, 88, 0.45) 0%,
+        rgba(115, 14, 52, 0.26) 34%,
         rgba(48, 5, 20, 0.10) 60%,
         transparent 84%);
       z-index: 1; pointer-events: none;
@@ -114,8 +114,8 @@
   const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
 
   let width = window.innerWidth, height = window.innerHeight;
-  let cols = 170, rows = 280, cellSize = 3;
-  let zbuf, gridR, gridG, gridB, gridA;
+  let cols = 168, rows = 280, cellSize = 3;
+  let zbuf, gridA;
   let gridCanvas, gridCtx, gridImg;
   let flowerLayerCanvas, flowerLayerCtx;
   let wordMaskCanvas;
@@ -134,7 +134,7 @@
     "Самая кьюти"
   ];
 
-  // Палитра (бордо -> малиновый -> розовый -> бледно-кремовый блик)
+  // Палитра (глубокое бордо -> малиновый -> розовый -> бледный кремовый блик)
   const PALETTE = [
     [22, 1, 9],      // 0 глубокая щель
     [42, 2, 14],     // 1 тёмное бордо
@@ -174,7 +174,7 @@
     return best;
   }
 
-  // Слои лепестков: [k, length]
+  // Слои лепестков: [k, length] (из bloom.py)
   const LAYERS = [
     [3, 0.35],
     [4, 0.46],
@@ -184,7 +184,6 @@
     [7, 0.96]
   ];
 
-  // Точка на лепестке по формуле из bloom.py
   function evalPetalPoint(layer, i, u, v, open, out) {
     const k = LAYERS[layer][0];
     const length = LAYERS[layer][1];
@@ -200,16 +199,15 @@
 
     const width = length * Math.pow(Math.sin(Math.PI * clamp(u, 0.001, 0.999)), 0.75);
 
-    // Чашевидный изгиб поперёк лепестка (даёт блики по краям, как на референсе)
     const vn = v * 2; // [-1, 1]
-    const cupT = Math.pow(Math.sin(Math.PI * u), 0.8);
+    const cupT = Math.pow(Math.sin(Math.PI * clamp(u, 0.001, 0.999)), 0.8);
     const cupY = 0.14 * (vn * vn - 0.35) * length * cupT * (0.35 + 0.65 * open);
     const cupR = -0.13 * (vn * vn - 0.25) * length * cupT * open;
 
     r += cupR;
     const y = yBase + cupY;
 
-    const tang = v * width; // v in [-0.5, 0.5]
+    const tang = v * width;
     const cosP = Math.cos(phi), sinP = Math.sin(phi);
 
     out[0] = r * cosP - tang * sinP;
@@ -240,16 +238,12 @@
     out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
   }
 
-  // Формула shade из bloom.py + маппинг в палитру
   function evalColor(nx, ny, nz, layer, rNorm, out) {
-    // light=(-0.45, -0.70, 0.55) в системе, где нормаль вверх направлена в -Y;
-    // у нас Y вверх, поэтому инвертируем Y-компоненту света:
     const diffuse = Math.max(0, nx * (-0.45) + ny * 0.70 + nz * 0.55);
     const rim = Math.pow(1 - Math.abs(ny), 2) * 0.35;
     let shade = 0.10 + 0.78 * diffuse + rim;
 
     const lf = layer / (LAYERS.length - 1);
-    // Глубокая тень в центре чаши
     const centerDark = 1 - 0.52 * Math.exp(-Math.pow(rNorm / 0.22, 2));
     shade *= (0.88 + 0.14 * lf) * centerDark;
 
@@ -273,7 +267,6 @@
       b = mix(102, 242, k);
     }
 
-    // Прозрачный/светлый блик на гребнях внешних лепестков
     if (rim > 0.16) {
       const hl = smoothstep(0.16, 0.34, rim) * 0.55;
       r = mix(r, 255, hl);
@@ -284,11 +277,11 @@
     out[0] = r; out[1] = g; out[2] = b;
   }
 
-  // Создаём маску из микро-слов и штрихов (даёт текстуру референса)
+  // Маска из микро-слов и штрихов
   function buildWordMask() {
     wordMaskCanvas = document.createElement('canvas');
-    wordMaskCanvas.width = width;
-    wordMaskCanvas.height = height;
+    wordMaskCanvas.width = Math.round(width);
+    wordMaskCanvas.height = Math.round(height);
     const wctx = wordMaskCanvas.getContext('2d');
 
     const rowH = cellSize;
@@ -303,12 +296,10 @@
       while (x < width) {
         const text = PHRASES[phraseIdx % PHRASES.length];
         phraseIdx++;
-        // Рисуем слово, сжимая/подрезая по ширине, чтобы строки были плотными
         wctx.fillStyle = 'rgba(255,255,255,0.95)';
         wctx.fillText(text, x, midY);
         x += wctx.measureText(text).width + 1.0;
       }
-      // Тонкая прерывистая линия-штрих для плотности
       wctx.fillStyle = 'rgba(255,255,255,0.45)';
       for (let dx = (y % 7); dx < width; dx += 11) {
         wctx.fillRect(dx, midY, 3.5, Math.max(0.7, cellSize * 0.22));
@@ -326,16 +317,11 @@
     canvas.style.height = height + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Сетка клеток экрана
-    const targetCols = 168;
-    cols = targetCols;
+    cols = 168;
     cellSize = width / cols;
     rows = Math.ceil(height / cellSize);
 
     zbuf = new Float32Array(cols * rows);
-    gridR = new Uint8ClampedArray(cols * rows);
-    gridG = new Uint8ClampedArray(cols * rows);
-    gridB = new Uint8ClampedArray(cols * rows);
     gridA = new Uint8ClampedArray(cols * rows);
 
     gridCanvas = document.createElement('canvas');
@@ -355,7 +341,6 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Парящие лепестки
   const flyingPetals = Array.from({ length: 6 }, () => ({
     x: Math.random() * width,
     y: Math.random() * height * 0.85,
@@ -374,7 +359,7 @@
     const s = p.size;
     const grad = ctx.createRadialGradient(0, 0, 0.5, 0, 0, s * 1.4);
     grad.addColorStop(0, `rgba(248, 92, 142, ${p.alpha})`);
-    grad.addColorStop(0.55, `rgba(190, 26, 78, ${p.25 || p.alpha * 0.55})`);
+    grad.addColorStop(0.55, `rgba(190, 26, 78, ${p.alpha * 0.55})`);
     grad.addColorStop(1, 'rgba(80, 6, 28, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -383,7 +368,6 @@
     ctx.restore();
   }
 
-  // Управление вращением
   let rotY = 0.4;
   let targetRotY = 0.4;
   let isDragging = false, lastX = 0;
@@ -400,10 +384,10 @@
   });
   window.addEventListener('pointerup', () => isDragging = false);
 
-  // Камера сверху (с лёгким наклоном, чтобы бутон вначале был чуть выше центра)
-  const PITCH = 1.18;
+  // Камера сверху с лёгким наклоном (гарантированно видно чашу)
+  const PITCH = 1.35;
   const cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
-  const CAM_Z = 3.9;
+  const CAM_Z = 3.8;
 
   const tmpP = [0, 0, 0];
   const tmpN = [0, 0, 0];
@@ -418,7 +402,6 @@
     if (!isDragging) targetRotY += dt * 0.42;
     rotY += (targetRotY - rotY) * Math.min(1, dt * 8);
 
-    // bloom = ease((t - 0.7) / 4.3) как на референсе
     const rawBloom = clamp((elapsed - 0.7) / 4.3, 0, 1);
     const open = 1 - Math.pow(1 - rawBloom, 2.45);
 
@@ -427,7 +410,6 @@
     const pulse = 0.88 + 0.12 * Math.sin(elapsed * 1.3);
     document.getElementById('bgGlow').style.opacity = ((0.55 + 0.45 * rawBloom) * pulse).toFixed(3);
 
-    // Парящие лепестки
     for (const p of flyingPetals) {
       p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
       if (p.y < -20) { p.y = height + 20; p.x = Math.random() * width; }
@@ -436,51 +418,44 @@
       drawFlyingPetal(p);
     }
 
-    // Центр и масштаб цветка
     const cx = width * 0.5;
-    const cy = height * 0.43;
-    const scale = Math.min(width, height) * 0.39;
+    const cy = height * 0.42;
+    const scale = Math.min(width, height) * 0.44;
 
-    // Z-буфер и буфер цветов
     zbuf.fill(-1e9);
     gridA.fill(0);
 
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
 
-    // Проходим все слои и лепестки
     for (let layer = 0; layer < LAYERS.length; layer++) {
       const k = LAYERS[layer][0];
-      const length = LAYERS[layer][1];
 
       for (let i = 0; i < k; i++) {
-        // Немного разная скорость раскрытия соседних лепестков для органичности
         const delay = (1 - layer / (LAYERS.length - 1)) * 0.08 + (i % 3) * 0.015;
         const lb = clamp((rawBloom - delay) / (1 - delay), 0, 1);
         if (lb <= 0.005) continue;
         const petalOpen = 1 - Math.pow(1 - lb, 2.45);
 
-        const NU = 64;
-        const NV = 34;
+        const NU = 56;
+        const NV = 30;
 
         for (let iu = 0; iu <= NU; iu++) {
           const u = (iu + 0.3) / (NU + 0.6);
           for (let iv = 0; iv <= NV; iv++) {
-            const v = -0.5 + (iv + 0.5) / (NV + 1); // [-0.5, 0.5]
+            const v = -0.5 + (iv + 0.5) / (NV + 1);
 
             evalPetalPoint(layer, i, u, v, petalOpen, tmpP);
             const px = tmpP[0], py = tmpP[1], pz = tmpP[2];
 
-            // Вращение вокруг вертикальной оси Y
             const x1 = px * cosY - pz * sinY;
             const z1 = px * sinY + pz * cosY;
 
-            // Перспектива сверху
             const yCam = py * cosP - z1 * sinP;
             const zCam = py * sinP + z1 * cosP;
 
             const persp = CAM_Z / (CAM_Z - zCam * 0.62);
             const sx = cx + x1 * scale * persp;
-            const sy = cy - (yCam - 0.11) * scale * persp;
+            const sy = cy - (yCam - 0.08) * scale * persp;
 
             const col = Math.floor(sx / cellSize);
             const row = Math.floor(sy / cellSize);
@@ -499,10 +474,6 @@
 
             zbuf[idx] = zCam;
             const o = idx * 4;
-            gridR[idx] = pal[0];
-            gridG[idx] = pal[1];
-            gridB[idx] = pal[2];
-            gridA[idx] = 255;
             gridImg.data[o] = pal[0];
             gridImg.data[o + 1] = pal[1];
             gridImg.data[o + 2] = pal[2];
@@ -512,23 +483,18 @@
       }
     }
 
-    // Записываем сетку в offscreen canvas (1 клетка = 1 пиксель)
     gridCtx.putImageData(gridImg, 0, 0);
 
-    // Растягиваем сетку на полноэкранный слой
     flowerLayerCtx.clearRect(0, 0, width, height);
     flowerLayerCtx.imageSmoothingEnabled = false;
     flowerLayerCtx.drawImage(gridCanvas, 0, 0, width, height);
 
-    // Накладываем маску из микро-слов (оставляем цвет только на словах/штрихах)
     flowerLayerCtx.globalCompositeOperation = 'destination-in';
     flowerLayerCtx.drawImage(wordMaskCanvas, 0, 0);
     flowerLayerCtx.globalCompositeOperation = 'source-over';
 
-    // Рисуем цветок на основном канвасе
     ctx.drawImage(flowerLayerCanvas, 0, 0);
 
-    // Золотистая тычинка в центре (появляется при раскрытии)
     if (rawBloom > 0.35) {
       const stT = clamp((rawBloom - 0.35) / 0.65, 0, 1);
       const stA = stT * 0.95;
@@ -548,7 +514,6 @@
         ctx.arc(gx, gy, Math.max(1.1, cellSize * 0.52), 0, Math.PI * 2);
         ctx.fill();
       }
-      // Микро-надпись "Для тебя" в тычинке
       ctx.fillStyle = 'rgba(255, 245, 180, 0.9)';
       ctx.font = `700 ${Math.max(3.2, cellSize * 1.15)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -562,7 +527,7 @@
 
   requestAnimationFrame(render);
 
-  // ====== БЕГУЩАЯ ПАНЕЛЬ КОДА (ТОЧНО КАК НА РЕФЕРЕНСЕ) ======
+  // ====== БЕГУЩАЯ ПАНЕЛЬ КОДА ======
   const CODE_SNIPPETS = [
     `<span class="kw">import</span> math`,
     `LAYERS = [(<span class="num">3</span>, <span class="num">0.35</span>), (<span class="num">4</span>, <span class="num">0.46</span>), (<span class="num">5</span>, <span class="num">0.58</span>), (<span class="num">6</span>, <span class="num">0.70</span>), (<span class="num">7</span>, <span class="num">0.83</span>), (<span class="num">7</span>, <span class="num">0.96</span>)]`,
