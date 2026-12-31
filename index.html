@@ -103,7 +103,7 @@
     </div>
   </div>
 
-  <audio id="bgMusic" loop preload="auto">
+  <audio id="bgMusic" preload="auto">
     <source src="join_me.mp3" type="audio/mpeg">
   </audio>
 
@@ -342,20 +342,58 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // ====== МУЗЫКА: Join Me In Death (нужный отрезок) ======
+  // ====== МУЗЫКА: автозапуск при открытии + перемотка на 6 сек ======
   const bgMusic = document.getElementById('bgMusic');
   bgMusic.volume = 0.65;
 
+  const START_SEC = 6;
   let musicStarted = false;
-  function startMusicOnce() {
+
+  function seekAndPlay() {
     if (musicStarted) return;
-    musicStarted = true;
-    bgMusic.play().catch(err => console.warn('Music blocked:', err));
+    try {
+      if (bgMusic.readyState >= 1 && bgMusic.duration > START_SEC) {
+        bgMusic.currentTime = START_SEC;
+      }
+    } catch (e) {}
+
+    bgMusic.play().then(() => {
+      musicStarted = true;
+    }).catch(err => {
+      console.warn('Автоплей заблокирован, ждём тап:', err);
+    });
   }
 
-  window.addEventListener('pointerdown', startMusicOnce, { once: true, passive: true });
-  window.addEventListener('touchstart', startMusicOnce, { once: true, passive: true });
-  window.addEventListener('keydown', startMusicOnce, { once: true });
+  // Если метаданные ещё не загружены — стартуем по canplay
+  bgMusic.addEventListener('loadedmetadata', () => {
+    if (bgMusic.duration > START_SEC) {
+      try { bgMusic.currentTime = START_SEC; } catch (e) {}
+    }
+    seekAndPlay();
+  });
+  bgMusic.addEventListener('canplay', seekAndPlay, { once: true });
+
+  // Попытка сразу при открытии (работает, если разрешение есть)
+  seekAndPlay();
+
+  // Страховка: если Telegram/WebView заблокировал автоплей до жеста
+  function unlockMusic() {
+    if (musicStarted) return;
+    if (bgMusic.currentTime < START_SEC - 0.2) {
+      try { bgMusic.currentTime = START_SEC; } catch (e) {}
+    }
+    bgMusic.play().then(() => { musicStarted = true; }).catch(() => {});
+  }
+
+  window.addEventListener('pointerdown', unlockMusic, { passive: true });
+  window.addEventListener('touchstart', unlockMusic, { passive: true });
+  window.addEventListener('keydown', unlockMusic);
+
+  // После конца трека — снова на 6-ю секунду
+  bgMusic.addEventListener('ended', () => {
+    try { bgMusic.currentTime = START_SEC; } catch (e) {}
+    bgMusic.play().catch(() => {});
+  });
 
   const flyingPetals = Array.from({ length: 6 }, () => ({
     x: Math.random() * width,
